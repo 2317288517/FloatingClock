@@ -1,19 +1,15 @@
-import ctypes
-import json
 import logging
-import os
 import sys
-from ctypes import wintypes
-from pathlib import Path
 
-from PySide6.QtCore import QAbstractNativeEventFilter, QPoint, QTimer, Qt
-from PySide6.QtGui import QAction, QColor, QIcon, QPainter, QPen, QPixmap
+from PySide6.QtCore import QPoint, QTimer, Qt
+from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
 from .config import APP_NAME, Store, set_startup, startup_enabled
 from .overlay import ClockOverlay
 from .settings_ui import SettingsWindow
+from .hotkeys import Hotkeys
 
 
 def clock_icon():
@@ -30,31 +26,6 @@ def clock_icon():
     painter.drawLine(32, 33, 42, 38)
     painter.end()
     return QIcon(pixmap)
-
-
-class Hotkeys(QAbstractNativeEventFilter):
-    def __init__(self, controller):
-        super().__init__()
-        self.controller = controller
-        self.registered = []
-        self.failed = []
-        for key_id, vk in [(81, 0x77), (82, 0x78)]:
-            if ctypes.windll.user32.RegisterHotKey(None, key_id, 0x4003, vk):
-                self.registered.append(key_id)
-            else:
-                self.failed.append('Ctrl+Alt+' + ('F8' if key_id == 81 else 'F9'))
-
-    def nativeEventFilter(self, event_type, message):
-        msg = wintypes.MSG.from_address(int(message))
-        if msg.message == 0x0312 and msg.wParam in self.registered:
-            callback = self.controller.toggle_pin if msg.wParam == 81 else self.controller.toggle_visible
-            QTimer.singleShot(0, callback)
-            return True, 0
-        return False, 0
-
-    def close(self):
-        for key_id in self.registered:
-            ctypes.windll.user32.UnregisterHotKey(None, key_id)
 
 
 class Controller:
@@ -76,14 +47,18 @@ class Controller:
         self.panel.startup_requested.connect(self.startup)
         self.panel.reset_requested.connect(self.reset_position)
         self.panel.visibility_requested.connect(self.toggle_visible)
+        self.panel.shortcuts_requested.connect(self.set_shortcuts)
         self.save_timer = QTimer()
         self.save_timer.setSingleShot(True)
         self.save_timer.timeout.connect(self.save)
         self.tray = QSystemTrayIcon(app.windowIcon(), app)
         self.tray.setToolTip('浮光时钟 · 双击打开设置')
         self.menu = QMenu()
-        for text, callback in [('打开设置', self.show_settings), ('固定 / 解锁    Ctrl+Alt+F8', self.toggle_pin), ('显示 / 隐藏    Ctrl+Alt+F9', self.toggle_visible), ('找回时钟到屏幕内', self.reset_position)]:
-            self.menu.addAction(text, callback)
+        self.menu.addAction('打开设置', self.show_settings)
+        self.pin_action = self.menu.addAction('', self.toggle_pin)
+        self.visibility_action = self.menu.addAction('', self.toggle_visible)
+        self.menu.addAction('找回时钟到屏幕内', self.reset_position)
+        self.update_shortcut_labels()
         self.menu.addSeparator()
         self.menu.addAction('退出浮光时钟', self.quit)
         self.tray.setContextMenu(self.menu)
@@ -93,6 +68,7 @@ class Controller:
             self.tray.show()
             self.hotkeys = Hotkeys(self)
             app.installNativeEventFilter(self.hotkeys)
+        app.focusChanged.connect(self.focus_changed)
         self.restore_position()
         self.overlay.show()
         app.screenRemoved.connect(lambda screen: QTimer.singleShot(0, self.restore_position))
@@ -106,6 +82,29 @@ class Controller:
         self.panel.showNormal()
         self.panel.raise_()
         self.panel.activateWindow()
+
+    def focus_changed(self, old, current):
+        if self.hotkeys:
+            was_suspended = self.hotkeys.suspended
+            self.hotkeys.set_suspended(self.panel.is_recording_shortcut(current))
+            if was_suspended and not self.hotkeys.suspended and self.hotkeys.failed:
+                self.panel.shortcut_result('以下快捷键暂不可用：' + '、'.join(self.hotkeys.failed) + '。请更换后应用。', False)
+
+    def update_shortcut_labels(self):
+        self.pin_action.setText('固定 / 解锁    ' + self.settings.hotkey_pin)
+        self.visibility_action.setText('显示 / 隐藏    ' + self.settings.hotkey_visibility)
+        self.overlay.update_shortcut_hint()
+
+    def set_shortcuts(self, pin, visibility):
+        try:
+            pin, visibility = self.hotkeys.configure(pin, visibility)
+        except ValueError as error:
+            self.panel.shortcut_result(str(error), False)
+            return
+        self.settings.hotkey_pin, self.settings.hotkey_visibility = pin, visibility
+        self.update_shortcut_labels()
+        self.panel.shortcut_result('快捷键已生效并保存。', True)
+        self.save()
 
     def activate_clock(self):
         self.settings.pinned = False
@@ -172,6 +171,7 @@ class Controller:
         self.save_timer.stop()
         self.save()
         if self.hotkeys:
+            self.app.focusChanged.disconnect(self.focus_changed)
             self.app.removeNativeEventFilter(self.hotkeys)
             self.hotkeys.close()
         self.tray.hide()

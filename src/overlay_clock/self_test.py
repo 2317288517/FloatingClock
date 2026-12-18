@@ -4,11 +4,13 @@ import json
 import sys
 import tempfile
 import traceback
+import threading
 from pathlib import Path
 
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QPushButton, QWidget
+from PySide6.QtGui import QKeySequence
+from PySide6.QtWidgets import QPushButton, QWidget, QScrollArea
 
 from .config import Settings, Store
 
@@ -24,6 +26,10 @@ def run(app):
         with tempfile.TemporaryDirectory() as directory:
             store = Store(Path(directory) / 'settings.json')
             assert store.load() == Settings()
+            store.path.write_text('{"font":"Arial","hotkey_pin":"A","hotkey_visibility":"Ctrl+F12"}', encoding='utf-8')
+            migrated = store.load()
+            assert migrated.font == 'Arial' and migrated.hotkey_pin == Settings().hotkey_pin
+            assert migrated.hotkey_visibility == Settings().hotkey_visibility
             store.path.write_text('{broken', encoding='utf-8')
             assert store.load() == Settings()
             store.path.write_text('{"size":999,"opacity":0,"color":"#ZZZZZZ"}', encoding='utf-8')
@@ -98,6 +104,7 @@ def run(app):
             assert not controller.panel.isVisible() and controller.overlay.isVisible()
             checks.append('hide / show and close-to-tray behavior')
             hotkeys = Hotkeys(controller)
+            controller.hotkeys = hotkeys
             app.installNativeEventFilter(hotkeys)
             old_pin = controller.settings.pinned
             old_visible = controller.overlay.isVisible()
@@ -111,8 +118,85 @@ def run(app):
                 checks.append('both global hotkeys register and dispatch actions successfully')
             else:
                 checks.append('hotkey conflict detected: ' + ', '.join(hotkeys.failed))
-            hotkeys.close()
-            app.removeNativeEventFilter(hotkeys)
+            # Apply through the same controls used by a person, with a rare
+            # combination to avoid interfering with the running release.
+            panel = controller.panel
+            panel.show()
+            panel.apply_shortcuts_button.setFocus()
+            panel.pin_shortcut.setKeySequence(QKeySequence('Ctrl+Alt+Shift+F20'))
+            panel.visibility_shortcut.setKeySequence(QKeySequence('Ctrl+Alt+Shift+F21'))
+            QTest.mouseClick(panel.apply_shortcuts_button, Qt.LeftButton)
+            app.processEvents()
+            assert controller.settings.hotkey_pin == 'Ctrl+Alt+Shift+F20'
+            assert controller.settings.hotkey_visibility == 'Ctrl+Alt+Shift+F21'
+            assert store.load().hotkey_pin == controller.settings.hotkey_pin
+            assert controller.settings.hotkey_pin in controller.pin_action.text()
+            assert controller.settings.hotkey_pin in controller.overlay.pin_button.toolTip()
+            checks.append('custom shortcuts apply immediately, persist and update tray / tooltips')
+            controller.overlay.show()
+            old_pin = controller.settings.pinned
+            old_visible = controller.overlay.isVisible()
+            for key_id in hotkeys.registered:
+                ctypes.windll.user32.PostMessageW(int(controller.overlay.winId()), 0x312, key_id, 0)
+                QTest.qWait(40)
+            assert controller.settings.pinned != old_pin
+            assert controller.overlay.isVisible() != old_visible
+            checks.append('custom Windows hotkeys dispatch both clock actions')
+            old_bindings = dict(hotkeys.bindings)
+            controller.set_shortcuts('Ctrl+Alt+Shift+F20', 'Ctrl+Alt+Shift+F20')
+            assert hotkeys.bindings == old_bindings and '相同' in panel.shortcut_status.text()
+            for invalid in ['', 'A', 'Ctrl+F12', 'Ctrl+K, Ctrl+C']:
+                controller.set_shortcuts(invalid, 'Ctrl+Alt+Shift+F21')
+                assert hotkeys.bindings == old_bindings
+            checks.append('duplicate, empty, bare, reserved and multi-step shortcuts rejected')
+            ready, done = threading.Event(), threading.Event()
+            occupied = []
+            def reserve_key():
+                occupied.append(bool(ctypes.windll.user32.RegisterHotKey(None, 700, 0x4007, 0x85)))
+                ready.set()
+                done.wait(10)
+                if occupied[0]:
+                    ctypes.windll.user32.UnregisterHotKey(None, 700)
+            thread = threading.Thread(target=reserve_key)
+            thread.start()
+            assert ready.wait(3) and occupied[0]
+            try:
+                # First new shortcut succeeds, second fails: both must roll back.
+                controller.set_shortcuts('Ctrl+Alt+Shift+F23', 'Ctrl+Alt+Shift+F22')
+                assert hotkeys.bindings == old_bindings
+                assert store.load().hotkey_pin == 'Ctrl+Alt+Shift+F20'
+                assert '占用' in panel.shortcut_status.text()
+            finally:
+                done.set()
+                thread.join()
+            checks.append('real competing-thread conflict rolls back the whole shortcut update')
+            controller.set_shortcuts('Ctrl+Alt+Shift+F21', 'Ctrl+Alt+Shift+F20')
+            assert set(hotkeys.bindings) == set(old_bindings)
+            assert controller.settings.hotkey_pin == 'Ctrl+Alt+Shift+F21'
+            checks.append('two shortcuts can be swapped without self-conflict')
+            panel.activateWindow()
+            panel.pin_shortcut.setFocus()
+            app.processEvents()
+            assert hotkeys.suspended and not hotkeys.registered
+            QTest.keyClick(panel.pin_shortcut, Qt.Key_F10, Qt.ControlModifier | Qt.ShiftModifier)
+            app.processEvents()
+            assert panel.pin_shortcut.keySequence().toString(QKeySequence.PortableText) == 'Ctrl+Shift+F10'
+            panel.apply_shortcuts_button.setFocus()
+            app.processEvents()
+            assert not hotkeys.suspended and len(hotkeys.registered) == 2
+            panel.request_shortcuts()
+            assert controller.settings.hotkey_pin == 'Ctrl+Shift+F10'
+            checks.append('keyboard recording suspends global shortcuts and resumes after editing')
+            panel.reset_shortcuts()
+            assert controller.settings.hotkey_pin == 'Ctrl+Alt+F8'
+            assert controller.settings.hotkey_visibility == 'Ctrl+Alt+F9'
+            checks.append('restore defaults registers and persists original shortcuts')
+            panel.pin_shortcut.clearFocus()
+            panel.apply_shortcuts_button.setFocus()
+            app.processEvents()
+            scroll = panel.findChild(QScrollArea)
+            scroll.verticalScrollBar().setValue(scroll.verticalScrollBar().maximum())
+            panel.grab().save(str(out / 'settings-custom-shortcuts.png'))
             controller.save()
             assert store.load() == controller.settings
             controller.cleanup()

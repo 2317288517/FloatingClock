@@ -1,7 +1,9 @@
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QColor, QFont
+from PySide6.QtGui import QColor, QFont, QKeySequence, QGuiApplication
 from PySide6.QtWidgets import (QCheckBox, QColorDialog, QComboBox, QFontComboBox,
-    QFrame, QHBoxLayout, QLabel, QPushButton, QSlider, QVBoxLayout, QWidget)
+    QFrame, QHBoxLayout, QLabel, QPushButton, QSlider, QVBoxLayout, QWidget, QKeySequenceEdit, QScrollArea)
+
+from .hotkeys import DEFAULT_PIN, DEFAULT_VISIBILITY
 
 STYLE = '''
 QWidget { background:#111722; color:#e8edf7; font-family:"Microsoft YaHei UI"; font-size:13px; }
@@ -16,6 +18,13 @@ QPushButton#primary {background:#65d6c3;color:#10212b;border:0;font-weight:bold;
 QPushButton#primary:hover {background:#86ead9;}
 QFontComboBox,QComboBox {background:#27354a;border:1px solid #3a4c65;border-radius:6px;padding:7px;}
 QAbstractItemView {background:#202c3e;color:white;selection-background-color:#3c627b;}
+QScrollArea {border:0;}
+QScrollBar:vertical {background:#111722;width:10px;margin:2px;}
+QScrollBar::handle:vertical {background:#40536b;min-height:32px;border-radius:3px;}
+QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical {height:0;}
+QScrollBar::add-page:vertical,QScrollBar::sub-page:vertical {background:transparent;}
+QKeySequenceEdit {background:#27354a;border:1px solid #3a4c65;border-radius:6px;padding:5px;}
+QKeySequenceEdit QLineEdit {background:transparent;border:0;}
 QSlider::groove:horizontal {height:5px;background:#36445a;border-radius:2px;}
 QSlider::sub-page:horizontal {background:#65d6c3;border-radius:2px;}
 QSlider::handle:horizontal {background:#e5fff9;width:16px;margin:-6px 0;border-radius:8px;}
@@ -31,6 +40,7 @@ class SettingsWindow(QWidget):
     startup_requested = Signal(bool)
     reset_requested = Signal()
     visibility_requested = Signal()
+    shortcuts_requested = Signal(str, str)
 
     def __init__(self, settings, startup):
         super().__init__()
@@ -38,7 +48,15 @@ class SettingsWindow(QWidget):
         self.setWindowTitle('浮光时钟 · 设置')
         self.setMinimumWidth(460)
         self.setStyleSheet(STYLE)
-        layout = QVBoxLayout(self)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        surface = QWidget()
+        scroll.setWidget(surface)
+        outer.addWidget(scroll)
+        self.resize(500, min(820, QGuiApplication.primaryScreen().availableGeometry().height() - 60))
+        layout = QVBoxLayout(surface)
         layout.setContentsMargins(28, 24, 28, 24)
         layout.setSpacing(14)
         tag = QLabel('FLOATING CLOCK   /   01')
@@ -97,11 +115,64 @@ class SettingsWindow(QWidget):
         actions.addWidget(show_button)
         actions.addWidget(reset_button)
         layout.addLayout(actions)
-        help_text = QLabel('Ctrl + Alt + F8  固定 / 解锁    ·    Ctrl + Alt + F9  显示 / 隐藏\n关闭设置后仍在托盘运行；右键托盘图标可退出。\n游戏建议使用无边框窗口或窗口模式。')
+        shortcut_card = QFrame()
+        shortcut_card.setObjectName('card')
+        shortcuts = QVBoxLayout(shortcut_card)
+        shortcuts.setContentsMargins(18, 16, 18, 16)
+        shortcuts.addWidget(QLabel('全局快捷键'))
+        self.pin_shortcut = QKeySequenceEdit(QKeySequence(settings.hotkey_pin))
+        self.visibility_shortcut = QKeySequenceEdit(QKeySequence(settings.hotkey_visibility))
+        for label, editor in [('固定 / 解锁', self.pin_shortcut), ('显示 / 隐藏', self.visibility_shortcut)]:
+            editor.setMaximumSequenceLength(1)
+            editor.setClearButtonEnabled(True)
+            editor.setFinishingKeyCombinations([])
+            editor.setAccessibleName(label + '快捷键')
+            row = QHBoxLayout()
+            row.addWidget(QLabel(label))
+            row.addWidget(editor, 1)
+            shortcuts.addLayout(row)
+        shortcut_buttons = QHBoxLayout()
+        self.apply_shortcuts_button = QPushButton('应用快捷键')
+        self.apply_shortcuts_button.clicked.connect(self.request_shortcuts)
+        reset_shortcuts = QPushButton('恢复默认')
+        reset_shortcuts.clicked.connect(self.reset_shortcuts)
+        shortcut_buttons.addWidget(self.apply_shortcuts_button)
+        shortcut_buttons.addWidget(reset_shortcuts)
+        shortcuts.addLayout(shortcut_buttons)
+        self.shortcut_status = QLabel('点击输入框后按下组合键，再点击“应用快捷键”。')
+        self.shortcut_status.setObjectName('muted')
+        self.shortcut_status.setWordWrap(True)
+        shortcuts.addWidget(self.shortcut_status)
+        layout.addWidget(shortcut_card)
+        self.help_text = help_text = QLabel()
         help_text.setObjectName('muted')
         help_text.setWordWrap(True)
         layout.addWidget(help_text)
         self.update_state()
+        self.update_shortcut_hint()
+
+    def request_shortcuts(self):
+        self.apply_shortcuts_button.setFocus()
+        self.shortcuts_requested.emit(self.pin_shortcut.keySequence().toString(QKeySequence.PortableText), self.visibility_shortcut.keySequence().toString(QKeySequence.PortableText))
+
+    def reset_shortcuts(self):
+        self.pin_shortcut.setKeySequence(QKeySequence(DEFAULT_PIN))
+        self.visibility_shortcut.setKeySequence(QKeySequence(DEFAULT_VISIBILITY))
+        self.request_shortcuts()
+
+    def is_recording_shortcut(self, widget):
+        return widget is not None and any(widget == editor or editor.isAncestorOf(widget) for editor in [self.pin_shortcut, self.visibility_shortcut])
+
+    def shortcut_result(self, message, success):
+        self.shortcut_status.setText(message)
+        self.shortcut_status.setStyleSheet('color:#65d6c3;' if success else 'color:#ffaf96;')
+        if success:
+            self.pin_shortcut.setKeySequence(QKeySequence(self.settings.hotkey_pin))
+            self.visibility_shortcut.setKeySequence(QKeySequence(self.settings.hotkey_visibility))
+        self.update_shortcut_hint()
+
+    def update_shortcut_hint(self):
+        self.help_text.setText(f'{self.settings.hotkey_pin}  固定 / 解锁\n{self.settings.hotkey_visibility}  显示 / 隐藏\n关闭设置后仍在托盘运行；右键托盘图标可退出。\n游戏建议使用无边框窗口或窗口模式。')
 
     def slider(self, layout, label, minimum, maximum, value, field, suffix):
         row = QHBoxLayout()

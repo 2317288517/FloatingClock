@@ -23,6 +23,7 @@ class ClockOverlay(QWidget):
         for text, tip, signal in [('⚙', '外观与设置', self.settings_requested), ('pin', '固定位置并开启鼠标穿透 · Ctrl+Alt+F8 解锁', self.pin_requested), ('×', '隐藏时钟 · 可从托盘恢复', self.hide_requested)]:
             button = QPushButton(text)
             if text == 'pin':
+                self.pin_button = button
                 icon = QPixmap(24, 24)
                 icon.fill(Qt.transparent)
                 pen = QPainter(icon)
@@ -48,6 +49,11 @@ class ClockOverlay(QWidget):
         self.timer.timeout.connect(self.update)
         self.timer.start(250)
         self.apply()
+
+    def update_shortcut_hint(self):
+        hint = '固定位置并开启鼠标穿透 · ' + self.settings.hotkey_pin + ' 解锁'
+        self.pin_button.setToolTip(hint)
+        self.pin_button.setAccessibleName(hint)
 
     def clock_font(self):
         font = QFont(self.settings.font)

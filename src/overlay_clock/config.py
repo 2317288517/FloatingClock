@@ -22,6 +22,8 @@ class Settings:
     pinned: bool = False
     x: int = 80
     y: int = 80
+    hotkey_pin: str = 'Ctrl+Alt+F8'
+    hotkey_visibility: str = 'Ctrl+Alt+F9'
 
 
 class Store:
@@ -40,6 +42,14 @@ class Store:
                 result.color = '#FFFFFF'
             else:
                 int(result.color[1:], 16)
+            from .hotkeys import parse_shortcut, DEFAULT_PIN, DEFAULT_VISIBILITY
+            for field, fallback in [('hotkey_pin', DEFAULT_PIN), ('hotkey_visibility', DEFAULT_VISIBILITY)]:
+                try:
+                    setattr(result, field, parse_shortcut(getattr(result, field)).text)
+                except ValueError:
+                    setattr(result, field, fallback)
+            if result.hotkey_pin == result.hotkey_visibility:
+                result.hotkey_pin, result.hotkey_visibility = DEFAULT_PIN, DEFAULT_VISIBILITY
             return result
         except (OSError, ValueError, TypeError, AttributeError):
             return Settings()

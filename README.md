@@ -4,10 +4,10 @@ Windows 10/11 x64 桌面悬浮时钟。打包后的启动文件：`delivery/Floa
 
 ## 下载运行
 
-前往 [v1.0.0 发布页](https://github.com/2317288517/FloatingClock/releases/tag/v1.0.0) 下载：
+前往 [v1.1.0 发布页](https://github.com/2317288517/FloatingClock/releases/tag/v1.1.0) 下载：
 
-- [FloatingClock.exe](https://github.com/2317288517/FloatingClock/releases/download/v1.0.0/FloatingClock.exe)：单文件启动，无需安装 Python。
-- [完整压缩包](https://github.com/2317288517/FloatingClock/releases/download/v1.0.0/FloatingClock-v1.0-win-x64.zip)：包含 EXE、使用说明及第三方许可证。
+- [FloatingClock.exe](https://github.com/2317288517/FloatingClock/releases/download/v1.1.0/FloatingClock.exe)：单文件启动，无需安装 Python。
+- [完整压缩包](https://github.com/2317288517/FloatingClock/releases/download/v1.1.0/FloatingClock-v1.1.0-win-x64.zip)：包含 EXE、使用说明及第三方许可证。
 
 适用于 Windows 10/11 x64。每次打开默认显示非固定时钟；通过齿轮或托盘打开设置。
 
@@ -16,6 +16,15 @@ Windows 10/11 x64 桌面悬浮时钟。打包后的启动文件：`delivery/Floa
 图钉固定位置、透明背景、鼠标穿透；字体/大小/颜色/不透明度、粗体/秒数/阴影；托盘、全局快捷键、自动保存、单实例、当前用户登录启动。
 
 每次启动只显示非固定时钟，不自动打开设置。重复启动会显示并解锁已有时钟；齿轮和托盘可主动打开设置。
+
+## 自定义快捷键
+
+在设置中向下滚动到“全局快捷键”，点击输入框直接按下组合键，再点击“应用快捷键”。快捷键立即生效并保存，托盘菜单和时钟提示同步更新。
+
+- 默认：`Ctrl+Alt+F8` 固定/解锁；`Ctrl+Alt+F9` 显示/隐藏。
+- 支持 Ctrl/Alt/Shift 配合字母、数字、F1–F24、方向键及导航键；F12 为系统保留键。
+- 相同组合、无效组合和其他程序占用会提示；更新失败保留原快捷键。
+- 录入时暂停全局快捷键，离开输入框后恢复；可一键恢复默认。
 
 ## 开发
 
@@ -40,6 +49,7 @@ Start-Process -FilePath .\delivery\FloatingClock.exe -ArgumentList '--self-test 
 - `config.py`：类型校验、原子保存、当前用户 Run 注册表开机启动。
 - `overlay.py`：透明绘制、图钉、拖动、实时刷新。
 - `settings_ui.py`：外观设置，信号驱动实时预览。
+- `hotkeys.py`：快捷键解析、Windows 注册、冲突回滚和录入期间暂停。
 - `app.py`：应用生命周期、托盘、全局快捷键、单实例与显示器位置恢复。
 
 后续桌宠可以新增独立窗口和模型模块，在 Controller 中接入。当前版本不加载第三方插件。
