@@ -2,6 +2,15 @@
 
 Windows 10/11 x64 桌面悬浮时钟。打包后的启动文件：`delivery/FloatingClock.exe`。
 
+## 下载运行
+
+前往 [v1.0.0 发布页](https://github.com/2317288517/FloatingClock/releases/tag/v1.0.0) 下载：
+
+- [FloatingClock.exe](https://github.com/2317288517/FloatingClock/releases/download/v1.0.0/FloatingClock.exe)：单文件启动，无需安装 Python。
+- [完整压缩包](https://github.com/2317288517/FloatingClock/releases/download/v1.0.0/FloatingClock-v1.0-win-x64.zip)：包含 EXE、使用说明及第三方许可证。
+
+适用于 Windows 10/11 x64。每次打开默认显示非固定时钟；通过齿轮或托盘打开设置。
+
 源码仓库不包含 EXE、虚拟环境和临时打包文件。使用方法见 [使用说明](docs/使用说明.txt)。
 
 图钉固定位置、透明背景、鼠标穿透；字体/大小/颜色/不透明度、粗体/秒数/阴影；托盘、全局快捷键、自动保存、单实例、当前用户登录启动。
