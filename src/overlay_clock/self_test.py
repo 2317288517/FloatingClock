@@ -53,12 +53,61 @@ def run(app):
             app.processEvents()
             assert app.primaryScreen().availableGeometry().contains(controller.overlay.geometry())
             checks.append('off-screen position recovery')
+            panel = controller.panel
+            from .settings_ui import SettingsWindow, PAGES
+            for index, (key, _, title, _) in enumerate(PAGES):
+                QTest.mouseClick(panel.nav_buttons[key], Qt.LeftButton)
+                app.processEvents()
+                assert panel.stack.currentIndex() == index
+                assert panel.page_title.text() == title
+                assert panel.nav_buttons[key].isChecked()
+                assert sum(button.isChecked() for button in panel.nav_buttons.values()) == 1
+                panel.grab().save(str(out / ('settings-' + key + '.png')))
+            controller.save()
+            remembered = SettingsWindow(store.load(), False)
+            assert remembered.stack.currentIndex() == 3
+            assert not remembered.isVisible()
+            remembered.deleteLater()
+            checks.append('four sidebar pages select exclusively and persist across settings restarts')
+            panel.select_page('system')
+            QTest.mouseClick(panel.pin_button, Qt.LeftButton)
+            assert controller.settings.pinned
+            QTest.mouseClick(panel.pin_button, Qt.LeftButton)
+            assert not controller.settings.pinned
+            QTest.mouseClick(panel.show_button, Qt.LeftButton)
+            assert not controller.overlay.isVisible()
+            QTest.mouseClick(panel.show_button, Qt.LeftButton)
+            assert controller.overlay.isVisible()
+            QTest.mouseClick(panel.reset_button, Qt.LeftButton)
+            checks.append('system page buttons control clock pin, visibility and position')
+            panel.select_page('appearance')
+            panel.resize(760, 500)
+            app.processEvents()
+            sidebar_geometry = panel.sidebar.geometry()
+            scroll = panel.page_scrolls['appearance']
+            scroll.verticalScrollBar().setValue(scroll.verticalScrollBar().maximum())
+            assert panel.sidebar.geometry() == sidebar_geometry
+            assert scroll.verticalScrollBar().maximum() > 0
+            assert scroll.horizontalScrollBar().maximum() == 0
+            panel.grab().save(str(out / 'settings-small-window.png'))
+            panel.resize(900, 650)
+            scroll.verticalScrollBar().setValue(0)
+            app.processEvents()
+            checks.append('small window scrolls only right-side content without horizontal overflow')
             controller.panel.size_slider.setValue(84)
             controller.panel.opacity_slider.setValue(75)
             app.processEvents()
             assert controller.settings.size == 84 and controller.settings.opacity == 75
             assert controller.overlay.isVisible()
-            checks.append('appearance controls update the visible clock')
+            assert panel.preview.preview_font().pixelSize() == 84
+            assert panel.preview.settings.opacity == 75
+            panel.option_checks['seconds'].setChecked(True)
+            assert len(panel.preview.preview_text()) == 8
+            panel.option_checks['seconds'].setChecked(False)
+            panel.option_checks['bold'].setChecked(False)
+            assert not panel.preview.preview_font().bold()
+            panel.option_checks['bold'].setChecked(True)
+            checks.append('appearance controls update overlay and live preview including seconds and bold')
             controller.settings.seconds = True
             controller.apply()
             before = controller.overlay.time_text()
@@ -122,6 +171,7 @@ def run(app):
             # combination to avoid interfering with the running release.
             panel = controller.panel
             panel.show()
+            panel.select_page('shortcuts')
             panel.apply_shortcuts_button.setFocus()
             panel.pin_shortcut.setKeySequence(QKeySequence('Ctrl+Alt+Shift+F20'))
             panel.visibility_shortcut.setKeySequence(QKeySequence('Ctrl+Alt+Shift+F21'))
@@ -187,6 +237,14 @@ def run(app):
             panel.request_shortcuts()
             assert controller.settings.hotkey_pin == 'Ctrl+Shift+F10'
             checks.append('keyboard recording suspends global shortcuts and resumes after editing')
+            panel.pin_shortcut.setFocus()
+            app.processEvents()
+            assert hotkeys.suspended
+            QTest.mouseClick(panel.nav_buttons['system'], Qt.LeftButton)
+            app.processEvents()
+            assert not hotkeys.suspended and len(hotkeys.registered) == 2
+            QTest.mouseClick(panel.nav_buttons['shortcuts'], Qt.LeftButton)
+            checks.append('changing sidebar page ends shortcut recording and restores global actions')
             panel.reset_shortcuts()
             assert controller.settings.hotkey_pin == 'Ctrl+Alt+F8'
             assert controller.settings.hotkey_visibility == 'Ctrl+Alt+F9'
@@ -194,7 +252,7 @@ def run(app):
             panel.pin_shortcut.clearFocus()
             panel.apply_shortcuts_button.setFocus()
             app.processEvents()
-            scroll = panel.findChild(QScrollArea)
+            scroll = panel.page_scrolls['shortcuts']
             scroll.verticalScrollBar().setValue(scroll.verticalScrollBar().maximum())
             panel.grab().save(str(out / 'settings-custom-shortcuts.png'))
             controller.save()

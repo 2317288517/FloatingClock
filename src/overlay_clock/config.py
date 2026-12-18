@@ -24,6 +24,7 @@ class Settings:
     y: int = 80
     hotkey_pin: str = 'Ctrl+Alt+F8'
     hotkey_visibility: str = 'Ctrl+Alt+F9'
+    settings_page: str = 'system'
 
 
 class Store:
@@ -38,6 +39,8 @@ class Store:
             result = Settings(**clean)
             result.size = max(20, min(180, result.size))
             result.opacity = max(10, min(100, result.opacity))
+            if result.settings_page not in ('system', 'appearance', 'shortcuts', 'about'):
+                result.settings_page = 'system'
             if len(result.color) != 7 or result.color[0] != '#':
                 result.color = '#FFFFFF'
             else:

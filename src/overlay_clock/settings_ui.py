@@ -1,29 +1,48 @@
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QColor, QFont, QKeySequence, QGuiApplication
-from PySide6.QtWidgets import (QCheckBox, QColorDialog, QComboBox, QFontComboBox,
-    QFrame, QHBoxLayout, QLabel, QPushButton, QSlider, QVBoxLayout, QWidget, QKeySequenceEdit, QScrollArea)
+from datetime import datetime
 
+from PySide6.QtCore import Qt, Signal, QTimer, QSize, QRectF, QUrl
+from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QKeySequence, QGuiApplication,
+    QPainter, QPainterPath, QPen, QPixmap, QIcon, QDesktopServices)
+from PySide6.QtWidgets import (QCheckBox, QColorDialog, QFontComboBox, QFrame,
+    QHBoxLayout, QLabel, QPushButton, QSlider, QVBoxLayout, QWidget,
+    QKeySequenceEdit, QScrollArea, QStackedWidget, QButtonGroup)
 from .hotkeys import DEFAULT_PIN, DEFAULT_VISIBILITY
 
+VERSION = '1.2.0'
+REPOSITORY = 'https://github.com/2317288517/FloatingClock'
+PAGES = [
+    ('system', '系统', '启动与运行', '设置启动方式，管理悬浮时钟的位置与状态。'),
+    ('appearance', '时钟外观', '时钟外观', '调整数字的样式，实时预览每一次变化。'),
+    ('shortcuts', '快捷键', '快捷键', '为常用操作设置顺手的全局组合键。'),
+    ('about', '关于', '关于浮光时钟', '让时间，留在视线里。'),
+]
 STYLE = '''
-QWidget { background:#111722; color:#e8edf7; font-family:"Microsoft YaHei UI"; font-size:13px; }
-QLabel#eyebrow {color:#66d5c4;font-size:11px;font-weight:bold;}
-QLabel#title {font-size:28px;font-weight:bold;}
-QLabel#muted {color:#8e9cb2;font-size:12px;}
-QFrame#card {background:#1a2332;border:1px solid #2b374a;border-radius:12px;}
+QWidget {background:#111722;color:#e8edf7;font-family:"Microsoft YaHei UI";font-size:13px;}
+QFrame#sidebar {background:#0c121d;border-right:1px solid #233045;}
+QFrame#sidebar QLabel {background:transparent;}
+QLabel#brand {font-size:20px;font-weight:bold;}
+QLabel#eyebrow {color:#65d6c3;font-size:10px;}
+QLabel#title {font-size:26px;font-weight:bold;}
+QLabel#muted {color:#96a6bd;font-size:12px;}
+QLabel#section {font-weight:bold;font-size:14px;}
+QFrame#card {background:#1a2332;border:1px solid #2c394d;border-radius:12px;}
 QFrame#card QLabel,QFrame#card QCheckBox {background:transparent;}
-QPushButton {background:#27354a;border:1px solid #3a4c65;border-radius:7px;padding:9px 14px;}
+QPushButton {background:#27354a;border:1px solid #3a4c65;border-radius:7px;padding:8px 14px;}
 QPushButton:hover {background:#344964;}
+QPushButton:focus {border:1px solid #65d6c3;}
 QPushButton#primary {background:#65d6c3;color:#10212b;border:0;font-weight:bold;}
 QPushButton#primary:hover {background:#86ead9;}
-QFontComboBox,QComboBox {background:#27354a;border:1px solid #3a4c65;border-radius:6px;padding:7px;}
+QPushButton#navigation {background:transparent;border:0;text-align:left;padding:13px 16px;font-size:14px;color:#a6b5cc;}
+QPushButton#navigation:hover {background:#192638;}
+QPushButton#navigation:checked {background:#203f45;color:#8ce7d8;font-weight:bold;}
+QFontComboBox {background:#27354a;border:1px solid #3a4c65;border-radius:6px;padding:7px;}
 QAbstractItemView {background:#202c3e;color:white;selection-background-color:#3c627b;}
 QScrollArea {border:0;}
 QScrollBar:vertical {background:#111722;width:10px;margin:2px;}
 QScrollBar::handle:vertical {background:#40536b;min-height:32px;border-radius:3px;}
 QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical {height:0;}
 QScrollBar::add-page:vertical,QScrollBar::sub-page:vertical {background:transparent;}
-QKeySequenceEdit {background:#27354a;border:1px solid #3a4c65;border-radius:6px;padding:5px;}
+QKeySequenceEdit {background:#27354a;border:1px solid #3a4c65;border-radius:6px;padding:7px;}
 QKeySequenceEdit QLineEdit {background:transparent;border:0;}
 QSlider::groove:horizontal {height:5px;background:#36445a;border-radius:2px;}
 QSlider::sub-page:horizontal {background:#65d6c3;border-radius:2px;}
@@ -34,8 +53,88 @@ QCheckBox::indicator:checked {background:#65d6c3;border:2px solid #9df1e4;}
 '''
 
 
+def text_label(text, style=None):
+    widget = QLabel(text)
+    if style:
+        widget.setObjectName(style)
+    widget.setWordWrap(True)
+    return widget
+
+
+def nav_icon(kind):
+    pixmap = QPixmap(24, 24)
+    pixmap.fill(Qt.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.Antialiasing)
+    painter.setPen(QPen(QColor('#8dc7c3'), 1.7, Qt.SolidLine, Qt.RoundCap))
+    if kind == 'system':
+        for y, x in [(6, 9), (12, 16), (18, 7)]:
+            painter.drawLine(3, y, 21, y)
+            painter.setBrush(QColor('#0c121d'))
+            painter.drawEllipse(QRectF(x - 2, y - 2, 4, 4))
+    elif kind == 'appearance':
+        painter.drawEllipse(QRectF(3, 3, 18, 18))
+        painter.drawLine(12, 6, 12, 12)
+        painter.drawLine(12, 12, 17, 15)
+    elif kind == 'shortcuts':
+        painter.drawRoundedRect(QRectF(2, 5, 20, 14), 3, 3)
+        for x in [6, 10, 14, 18]:
+            painter.drawPoint(x, 10)
+        painter.drawLine(7, 15, 17, 15)
+    else:
+        painter.drawEllipse(QRectF(3, 3, 18, 18))
+        painter.drawPoint(12, 8)
+        painter.drawLine(12, 11, 12, 17)
+    painter.end()
+    return QIcon(pixmap)
+
+
+class ClockPreview(QWidget):
+    def __init__(self, settings):
+        super().__init__()
+        self.settings = settings
+        self.setMinimumHeight(130)
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.update)
+        self.timer.start(250)
+
+    def preview_font(self):
+        font = QFont(self.settings.font)
+        font.setPixelSize(self.settings.size)
+        font.setBold(self.settings.bold)
+        return font
+
+    def preview_text(self):
+        return datetime.now().strftime('%H:%M:%S' if self.settings.seconds else '%H:%M')
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QColor('#101a28'))
+        painter.drawRoundedRect(QRectF(self.rect()), 9, 9)
+        font = self.preview_font()
+        metrics = QFontMetricsF(font)
+        text = self.preview_text()
+        width = metrics.horizontalAdvance(text)
+        scale = min(1.0, (self.width()-40)/max(width, 1), (self.height()-28)/metrics.height())
+        painter.translate(self.width()/2, self.height()/2)
+        painter.scale(scale, scale)
+        path = QPainterPath()
+        path.addText(-width/2, (metrics.ascent()-metrics.descent())/2, font, text)
+        painter.setOpacity(self.settings.opacity/100)
+        if self.settings.shadow:
+            painter.setPen(QPen(QColor(0, 0, 0, 130), 3))
+            painter.setBrush(QColor(0, 0, 0, 160))
+            painter.drawPath(path.translated(1, 2))
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QColor(self.settings.color))
+        painter.drawPath(path)
+
+
 class SettingsWindow(QWidget):
     changed = Signal()
+    page_changed = Signal(str)
     pin_requested = Signal()
     startup_requested = Signal(bool)
     reset_requested = Signal()
@@ -46,110 +145,186 @@ class SettingsWindow(QWidget):
         super().__init__()
         self.settings = settings
         self.setWindowTitle('浮光时钟 · 设置')
-        self.setMinimumWidth(460)
+        self.setMinimumSize(760, 500)
+        available = QGuiApplication.primaryScreen().availableGeometry()
+        self.resize(min(900, available.width()-40), min(650, available.height()-60))
         self.setStyleSheet(STYLE)
-        outer = QVBoxLayout(self)
+        outer = QHBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        surface = QWidget()
-        scroll.setWidget(surface)
-        outer.addWidget(scroll)
-        self.resize(500, min(820, QGuiApplication.primaryScreen().availableGeometry().height() - 60))
-        layout = QVBoxLayout(surface)
-        layout.setContentsMargins(28, 24, 28, 24)
-        layout.setSpacing(14)
-        tag = QLabel('FLOATING CLOCK   /   01')
-        tag.setObjectName('eyebrow')
-        layout.addWidget(tag)
-        title = QLabel('让时间，留在视线里。')
-        title.setObjectName('title')
-        layout.addWidget(title)
-        subtitle = QLabel('轻量悬浮 · 实时预览 · 自动保存')
-        subtitle.setObjectName('muted')
-        layout.addWidget(subtitle)
+        outer.setSpacing(0)
+        self.sidebar = QFrame()
+        self.sidebar.setObjectName('sidebar')
+        self.sidebar.setFixedWidth(180)
+        navigation = QVBoxLayout(self.sidebar)
+        navigation.setContentsMargins(14, 28, 14, 20)
+        navigation.setSpacing(8)
+        navigation.addWidget(text_label('浮光时钟', 'brand'))
+        navigation.addWidget(text_label('FLOATING CLOCK', 'eyebrow'))
+        navigation.addSpacing(24)
+        self.nav_group = QButtonGroup(self)
+        self.nav_buttons = {}
+        for index, (key, name, title, description) in enumerate(PAGES):
+            button = QPushButton('  ' + name)
+            button.setObjectName('navigation')
+            button.setCheckable(True)
+            button.setIcon(nav_icon(key))
+            button.setIconSize(QSize(22, 22))
+            button.setAccessibleName(name)
+            self.nav_group.addButton(button, index)
+            self.nav_buttons[key] = button
+            navigation.addWidget(button)
+        self.nav_group.idClicked.connect(lambda index: self.select_page(PAGES[index][0]))
+        navigation.addStretch()
+        navigation.addWidget(text_label('外观设置自动保存', 'muted'))
+        navigation.addWidget(text_label('v' + VERSION, 'muted'))
+        outer.addWidget(self.sidebar)
+        right = QVBoxLayout()
+        right.setContentsMargins(28, 26, 22, 16)
+        right.setSpacing(9)
+        self.page_title = text_label('', 'title')
+        self.page_description = text_label('', 'muted')
+        right.addWidget(self.page_title)
+        right.addWidget(self.page_description)
+        right.addSpacing(12)
+        self.stack = QStackedWidget()
+        right.addWidget(self.stack, 1)
+        outer.addLayout(right, 1)
+        self.page_scrolls = {}
+        builders = [self.build_system, self.build_appearance, self.build_shortcuts, self.build_about]
+        for (key, *_), build in zip(PAGES, builders):
+            scroll = QScrollArea()
+            scroll.setWidgetResizable(True)
+            surface = QWidget()
+            content = QVBoxLayout(surface)
+            content.setContentsMargins(0, 0, 8, 4)
+            content.setSpacing(16)
+            build(content, startup) if key == 'system' else build(content)
+            content.addStretch()
+            scroll.setWidget(surface)
+            self.page_scrolls[key] = scroll
+            self.stack.addWidget(scroll)
+        self.update_state()
+        self.update_shortcut_hint()
+        self.select_page(settings.settings_page)
 
+    def select_page(self, key):
+        index = next((i for i, page in enumerate(PAGES) if page[0] == key), 0)
+        key, _, title, description = PAGES[index]
+        self.stack.setCurrentIndex(index)
+        self.nav_buttons[key].setChecked(True)
+        self.page_title.setText(title)
+        self.page_description.setText(description)
+        if self.settings.settings_page != key:
+            self.settings.settings_page = key
+            self.page_changed.emit(key)
+
+    def card(self, layout, title):
         card = QFrame()
         card.setObjectName('card')
-        content = QVBoxLayout(card)
-        content.setContentsMargins(18, 16, 18, 16)
-        content.setSpacing(16)
-        content.addWidget(QLabel('时钟外观'))
-        self.font_select = QFontComboBox()
-        self.font_select.setCurrentFont(QFont(settings.font))
-        self.font_select.currentFontChanged.connect(lambda font: self.change('font', font.family()))
-        content.addWidget(self.font_select)
-        self.size_slider = self.slider(content, '文字大小', 20, 180, settings.size, 'size', ' px')
-        self.opacity_slider = self.slider(content, '文字不透明度', 10, 100, settings.opacity, 'opacity', '%')
-        color_row = QHBoxLayout()
-        color_row.addWidget(QLabel('文字颜色'))
-        color_row.addStretch()
-        self.color_button = QPushButton(settings.color)
-        self.color_button.clicked.connect(self.choose_color)
-        color_row.addWidget(self.color_button)
-        content.addLayout(color_row)
-        for label, name in [('粗体数字', 'bold'), ('显示秒数', 'seconds'), ('柔和阴影（提高背景上的辨识度）', 'shadow')]:
-            box = QCheckBox(label)
-            box.setChecked(getattr(settings, name))
-            box.toggled.connect(lambda value, name=name: self.change(name, value))
-            content.addWidget(box)
+        body = QVBoxLayout(card)
+        body.setContentsMargins(20, 18, 20, 18)
+        body.setSpacing(16)
+        body.addWidget(text_label(title, 'section'))
         layout.addWidget(card)
+        return body
 
-        self.pin_button = QPushButton()
-        self.pin_button.setObjectName('primary')
-        self.pin_button.clicked.connect(self.pin_requested.emit)
-        layout.addWidget(self.pin_button)
-        self.state_label = QLabel()
-        self.state_label.setObjectName('muted')
-        self.state_label.setWordWrap(True)
-        layout.addWidget(self.state_label)
+    def row(self, layout, name, control):
+        row = QHBoxLayout()
+        row.setSpacing(18)
+        text = text_label(name)
+        text.setMinimumWidth(96)
+        row.addWidget(text, 1)
+        row.addWidget(control, 2)
+        layout.addLayout(row)
+
+    def build_system(self, layout, startup):
+        card = self.card(layout, '启动与后台运行')
         self.startup = QCheckBox('登录 Windows 后自动启动')
         self.startup.setChecked(startup)
         self.startup.toggled.connect(self.startup_requested.emit)
-        layout.addWidget(self.startup)
-        actions = QHBoxLayout()
-        show_button = QPushButton('显示 / 隐藏时钟')
-        show_button.clicked.connect(self.visibility_requested.emit)
-        reset_button = QPushButton('找回屏幕内')
-        reset_button.clicked.connect(self.reset_requested.emit)
-        actions.addWidget(show_button)
-        actions.addWidget(reset_button)
-        layout.addLayout(actions)
-        shortcut_card = QFrame()
-        shortcut_card.setObjectName('card')
-        shortcuts = QVBoxLayout(shortcut_card)
-        shortcuts.setContentsMargins(18, 16, 18, 16)
-        shortcuts.addWidget(QLabel('全局快捷键'))
-        self.pin_shortcut = QKeySequenceEdit(QKeySequence(settings.hotkey_pin))
-        self.visibility_shortcut = QKeySequenceEdit(QKeySequence(settings.hotkey_visibility))
-        for label, editor in [('固定 / 解锁', self.pin_shortcut), ('显示 / 隐藏', self.visibility_shortcut)]:
+        card.addWidget(self.startup)
+        card.addWidget(text_label('每次启动只显示非固定时钟；设置窗口由齿轮或托盘打开。', 'muted'))
+        card.addWidget(text_label('关闭设置后仍在托盘运行。需要退出时，请右键托盘图标选择“退出浮光时钟”。', 'muted'))
+        clock = self.card(layout, '时钟操作')
+        self.pin_button = QPushButton()
+        self.pin_button.setObjectName('primary')
+        self.pin_button.clicked.connect(self.pin_requested.emit)
+        self.row(clock, '固定状态', self.pin_button)
+        self.state_label = text_label('', 'muted')
+        clock.addWidget(self.state_label)
+        self.show_button = QPushButton('显示 / 隐藏')
+        self.show_button.clicked.connect(self.visibility_requested.emit)
+        self.row(clock, '时钟显示', self.show_button)
+        self.reset_button = QPushButton('找回屏幕内')
+        self.reset_button.clicked.connect(self.reset_requested.emit)
+        self.row(clock, '时钟位置', self.reset_button)
+        self.help_text = text_label('', 'muted')
+        layout.addWidget(self.help_text)
+
+    def build_appearance(self, layout):
+        card = self.card(layout, '实时预览')
+        self.preview = ClockPreview(self.settings)
+        card.addWidget(self.preview)
+        card.addWidget(text_label('调整后自动保存，并同步到悬浮时钟。较大的文字会在预览区域内缩放展示。', 'muted'))
+        appearance = self.card(layout, '数字样式')
+        self.font_select = QFontComboBox()
+        self.font_select.setCurrentFont(QFont(self.settings.font))
+        self.font_select.currentFontChanged.connect(lambda font: self.change('font', font.family()))
+        self.row(appearance, '字体', self.font_select)
+        self.size_slider = self.slider(appearance, '文字大小', 20, 180, self.settings.size, 'size', ' px')
+        self.opacity_slider = self.slider(appearance, '不透明度', 10, 100, self.settings.opacity, 'opacity', '%')
+        self.color_button = QPushButton(self.settings.color)
+        self.color_button.clicked.connect(self.choose_color)
+        self.row(appearance, '文字颜色', self.color_button)
+        self.option_checks = {}
+        for name, field in [('粗体数字', 'bold'), ('显示秒数', 'seconds'), ('柔和阴影', 'shadow')]:
+            box = QCheckBox('启用')
+            box.setChecked(getattr(self.settings, field))
+            box.toggled.connect(lambda value, field=field: self.change(field, value))
+            self.option_checks[field] = box
+            self.row(appearance, name, box)
+
+    def build_shortcuts(self, layout):
+        card = self.card(layout, '全局快捷键')
+        card.addWidget(text_label('点击输入框后直接按下组合键，再点击“应用快捷键”。', 'muted'))
+        self.pin_shortcut = QKeySequenceEdit(QKeySequence(self.settings.hotkey_pin))
+        self.visibility_shortcut = QKeySequenceEdit(QKeySequence(self.settings.hotkey_visibility))
+        for name, editor in [('固定 / 解锁', self.pin_shortcut), ('显示 / 隐藏', self.visibility_shortcut)]:
             editor.setMaximumSequenceLength(1)
             editor.setClearButtonEnabled(True)
             editor.setFinishingKeyCombinations([])
-            editor.setAccessibleName(label + '快捷键')
-            row = QHBoxLayout()
-            row.addWidget(QLabel(label))
-            row.addWidget(editor, 1)
-            shortcuts.addLayout(row)
-        shortcut_buttons = QHBoxLayout()
+            editor.setAccessibleName(name + '快捷键')
+            self.row(card, name, editor)
+        actions = QHBoxLayout()
+        actions.addStretch()
+        self.reset_shortcuts_button = QPushButton('恢复默认')
+        self.reset_shortcuts_button.clicked.connect(self.reset_shortcuts)
         self.apply_shortcuts_button = QPushButton('应用快捷键')
+        self.apply_shortcuts_button.setObjectName('primary')
         self.apply_shortcuts_button.clicked.connect(self.request_shortcuts)
-        reset_shortcuts = QPushButton('恢复默认')
-        reset_shortcuts.clicked.connect(self.reset_shortcuts)
-        shortcut_buttons.addWidget(self.apply_shortcuts_button)
-        shortcut_buttons.addWidget(reset_shortcuts)
-        shortcuts.addLayout(shortcut_buttons)
-        self.shortcut_status = QLabel('点击输入框后按下组合键，再点击“应用快捷键”。')
-        self.shortcut_status.setObjectName('muted')
-        self.shortcut_status.setWordWrap(True)
-        shortcuts.addWidget(self.shortcut_status)
-        layout.addWidget(shortcut_card)
-        self.help_text = help_text = QLabel()
-        help_text.setObjectName('muted')
-        help_text.setWordWrap(True)
-        layout.addWidget(help_text)
-        self.update_state()
-        self.update_shortcut_hint()
+        actions.addWidget(self.reset_shortcuts_button)
+        actions.addWidget(self.apply_shortcuts_button)
+        card.addLayout(actions)
+        self.shortcut_status = text_label('应用成功后自动保存，下次启动继续使用。', 'muted')
+        card.addWidget(self.shortcut_status)
+        hints = self.card(layout, '组合键说明')
+        hints.addWidget(text_label('支持 Ctrl、Alt、Shift 配合字母、数字、功能键、方向键和导航键。功能键也可单独使用。', 'muted'))
+        hints.addWidget(text_label('两项操作不能使用相同组合。发生占用冲突时会保留原快捷键。录入期间，全局快捷键暂时停用。', 'muted'))
+        hints.addWidget(text_label('F12 为系统保留键；不支持 Windows 键和数字小键盘。', 'muted'))
+
+    def build_about(self, layout):
+        product = self.card(layout, '浮光时钟')
+        product.addWidget(text_label('版本 ' + VERSION))
+        product.addWidget(text_label('Windows 透明悬浮时钟。支持置顶、鼠标穿透、外观调整和自定义快捷键。', 'muted'))
+        product.addWidget(text_label('游戏建议使用窗口化或无边框模式，独占全屏覆盖不保证。', 'muted'))
+        links = self.card(layout, '项目与更新')
+        for name, caption, url in [('项目仓库', '打开 GitHub', REPOSITORY),
+                                  ('下载更新', '前往发布页', REPOSITORY + '/releases/latest'),
+                                  ('第三方说明', '查看说明与许可证', REPOSITORY + '/blob/main/docs/第三方说明.txt')]:
+            button = QPushButton(caption)
+            button.clicked.connect(lambda checked=False, url=url: QDesktopServices.openUrl(QUrl(url)))
+            self.row(links, name, button)
+        links.addWidget(text_label('下载更新会打开浏览器，你可以自行选择需要的版本。', 'muted'))
 
     def request_shortcuts(self):
         self.apply_shortcuts_button.setFocus()
@@ -172,27 +347,32 @@ class SettingsWindow(QWidget):
         self.update_shortcut_hint()
 
     def update_shortcut_hint(self):
-        self.help_text.setText(f'{self.settings.hotkey_pin}  固定 / 解锁\n{self.settings.hotkey_visibility}  显示 / 隐藏\n关闭设置后仍在托盘运行；右键托盘图标可退出。\n游戏建议使用无边框窗口或窗口模式。')
+        self.help_text.setText(f'{self.settings.hotkey_pin}  固定 / 解锁\n{self.settings.hotkey_visibility}  显示 / 隐藏\n游戏建议使用无边框窗口或窗口模式。')
 
-    def slider(self, layout, label, minimum, maximum, value, field, suffix):
-        row = QHBoxLayout()
-        row.addWidget(QLabel(label))
-        row.addStretch()
-        amount = QLabel(f'{value}{suffix}')
-        row.addWidget(amount)
-        layout.addLayout(row)
+    def slider(self, layout, name, minimum, maximum, value, field, suffix):
+        container = QWidget()
+        container.setStyleSheet('background:transparent;')
+        row = QHBoxLayout(container)
+        row.setContentsMargins(0, 4, 0, 4)
+        row.setSpacing(12)
         control = QSlider(Qt.Horizontal)
         control.setRange(minimum, maximum)
         control.setValue(value)
+        amount = QLabel(f'{value}{suffix}')
+        amount.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        amount.setFixedWidth(54)
+        row.addWidget(control, 1)
+        row.addWidget(amount)
         def changed(value):
             amount.setText(f'{value}{suffix}')
             self.change(field, value)
         control.valueChanged.connect(changed)
-        layout.addWidget(control)
+        self.row(layout, name, container)
         return control
 
     def change(self, name, value):
         setattr(self.settings, name, value)
+        self.preview.update()
         self.changed.emit()
 
     def choose_color(self):
@@ -202,8 +382,8 @@ class SettingsWindow(QWidget):
             self.change('color', color.name().upper())
 
     def update_state(self):
-        self.pin_button.setText('解锁时钟 · 恢复拖动' if self.settings.pinned else '📌  固定时钟 · 只显示时间')
-        self.state_label.setText('已固定：背景透明，鼠标可穿透。时间持续更新。' if self.settings.pinned else '编辑中：拖动时钟调整位置，点击图钉固定。')
+        self.pin_button.setText('解锁时钟' if self.settings.pinned else '固定时钟')
+        self.state_label.setText('已固定：背景透明，鼠标可穿透。时间持续更新。' if self.settings.pinned else '未固定：拖动时钟调整位置，点击图钉固定。')
 
     def closeEvent(self, event):
         event.ignore()

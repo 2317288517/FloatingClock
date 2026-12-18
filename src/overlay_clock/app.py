@@ -51,6 +51,7 @@ class Controller:
         self.save_timer = QTimer()
         self.save_timer.setSingleShot(True)
         self.save_timer.timeout.connect(self.save)
+        self.panel.page_changed.connect(lambda page: self.save_timer.start(300))
         self.tray = QSystemTrayIcon(app.windowIcon(), app)
         self.tray.setToolTip('浮光时钟 · 双击打开设置')
         self.menu = QMenu()

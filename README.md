@@ -4,10 +4,10 @@ Windows 10/11 x64 桌面悬浮时钟。打包后的启动文件：`delivery/Floa
 
 ## 下载运行
 
-前往 [v1.1.0 发布页](https://github.com/2317288517/FloatingClock/releases/tag/v1.1.0) 下载：
+前往 [v1.2.0 发布页](https://github.com/2317288517/FloatingClock/releases/tag/v1.2.0) 下载：
 
-- [FloatingClock.exe](https://github.com/2317288517/FloatingClock/releases/download/v1.1.0/FloatingClock.exe)：单文件启动，无需安装 Python。
-- [完整压缩包](https://github.com/2317288517/FloatingClock/releases/download/v1.1.0/FloatingClock-v1.1.0-win-x64.zip)：包含 EXE、使用说明及第三方许可证。
+- [FloatingClock.exe](https://github.com/2317288517/FloatingClock/releases/download/v1.2.0/FloatingClock.exe)：单文件启动，无需安装 Python。
+- [完整压缩包](https://github.com/2317288517/FloatingClock/releases/download/v1.2.0/FloatingClock-v1.2.0-win-x64.zip)：包含 EXE、使用说明及第三方许可证。
 
 适用于 Windows 10/11 x64。每次打开默认显示非固定时钟；通过齿轮或托盘打开设置。
 
@@ -17,9 +17,20 @@ Windows 10/11 x64 桌面悬浮时钟。打包后的启动文件：`delivery/Floa
 
 每次启动只显示非固定时钟，不自动打开设置。重复启动会显示并解锁已有时钟；齿轮和托盘可主动打开设置。
 
+## 设置分类
+
+设置采用固定左侧导航与右侧卡片布局，记住上次查看的分类，支持调整窗口大小。
+
+| 分类 | 功能 |
+| --- | --- |
+| 系统 | 开机启动、固定/解锁、显示/隐藏、找回时钟 |
+| 时钟外观 | 实时预览、字体、大小、颜色、不透明度、粗体、秒数、阴影 |
+| 快捷键 | 组合键录入、应用、恢复默认与冲突提示 |
+| 关于 | 版本、GitHub 仓库、下载更新、第三方说明 |
+
 ## 自定义快捷键
 
-在设置中向下滚动到“全局快捷键”，点击输入框直接按下组合键，再点击“应用快捷键”。快捷键立即生效并保存，托盘菜单和时钟提示同步更新。
+在设置左侧选择“快捷键”，点击输入框直接按下组合键，再点击“应用快捷键”。快捷键立即生效并保存，托盘菜单和时钟提示同步更新。
 
 - 默认：`Ctrl+Alt+F8` 固定/解锁；`Ctrl+Alt+F9` 显示/隐藏。
 - 支持 Ctrl/Alt/Shift 配合字母、数字、F1–F24、方向键及导航键；F12 为系统保留键。
