@@ -1,0 +1,19 @@
+浮光时钟包含以下第三方组件：
+
+PySide6 Essentials / Shiboken6 / Qt 6.12.1
+Copyright The Qt Company Ltd. and other contributors.
+按 LGPL-3.0 使用。原始许可证随附于 licenses 目录。
+官方源代码：https://code.qt.io/cgit/pyside/pyside-setup.git/ （v6.12.1）
+Qt 源代码：https://code.qt.io/cgit/qt/qtbase.git/ （v6.12.1）
+未修改上述库；使用动态库。完整应用源码与构建脚本在本项目目录，
+可安装兼容的替代库后重新打包，或直接用源码运行。
+
+PyInstaller 6.22.3
+GPL with bootloader exception
+https://github.com/pyinstaller/pyinstaller
+
+Python 3.12
+Python Software Foundation License
+https://www.python.org/
+
+本程序不含 Steam 的程序代码、图标、商标或游戏注入组件。

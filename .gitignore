@@ -1,0 +1,9 @@
+.venv/
+build/
+__pycache__/
+*.spec
+delivery/
+artifacts/
+*.zip
+.env
+.env.*
