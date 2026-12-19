@@ -4,11 +4,11 @@ Windows 10/11 x64 桌面悬浮时钟。打包后的启动文件：`delivery/Floa
 
 ## 下载运行
 
-当前源码版本为 **v1.3.1**，对应 EXE 安装包尚未发布到 GitHub Releases。
+前往 [v1.3.1 发布页](https://github.com/2317288517/FloatingClock/releases/tag/v1.3.1) 下载：
 
-- 本地启动文件：`delivery/FloatingClock.exe`。
-- 本地完整包：`FloatingClock-v1.3.1-win-x64.zip`，包含 EXE、说明和第三方许可证。
-- [历史已发布版本](https://github.com/2317288517/FloatingClock/releases/latest)。
+- [FloatingClock.exe](https://github.com/2317288517/FloatingClock/releases/download/v1.3.1/FloatingClock.exe)：单文件启动，无需安装 Python。
+- [完整压缩包](https://github.com/2317288517/FloatingClock/releases/download/v1.3.1/FloatingClock-v1.3.1-win-x64.zip)：包含 EXE、说明和第三方许可证。
+- [SHA256 校验文件](https://github.com/2317288517/FloatingClock/releases/download/v1.3.1/SHA256SUMS.txt)。
 
 适用于 Windows 10/11 x64。每次打开默认显示非固定时钟；通过齿轮或托盘打开设置。
 
