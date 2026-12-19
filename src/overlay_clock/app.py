@@ -38,7 +38,7 @@ class Controller:
         self.overlay = ClockOverlay(self.settings)
         self.panel = SettingsWindow(self.settings, startup_enabled())
         self.panel.setWindowIcon(app.windowIcon())
-        self.overlay.settings_requested.connect(self.show_settings)
+        self.overlay.settings_requested.connect(lambda: QTimer.singleShot(0, self.show_settings))
         self.overlay.pin_requested.connect(self.toggle_pin)
         self.overlay.hide_requested.connect(self.toggle_visible)
         self.overlay.position_changed.connect(self.moved)
@@ -80,9 +80,23 @@ class Controller:
             self.show_settings()
 
     def show_settings(self):
+        # The clock and borderless games may be topmost. The settings must be
+        # visible above them, and recover if a previously used monitor is gone.
         self.panel.showNormal()
+        screens = self.app.screens()
+        frame = self.panel.frameGeometry()
+        screen = next((screen for screen in screens if screen.availableGeometry().contains(frame)), None)
+        if screen is None:
+            screen = self.app.screenAt(self.overlay.frameGeometry().center()) or self.app.primaryScreen()
+            area = screen.availableGeometry()
+            self.panel.resize(min(self.panel.width(), area.width()), min(self.panel.height(), area.height()))
+            frame = self.panel.frameGeometry()
+            self.panel.move(area.left() + max(0, (area.width()-frame.width())//2),
+                            area.top() + max(0, (area.height()-frame.height())//2))
         self.panel.raise_()
         self.panel.activateWindow()
+        if self.panel.windowHandle():
+            self.panel.windowHandle().requestActivate()
 
     def focus_changed(self, old, current):
         if self.hotkeys:

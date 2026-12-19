@@ -2,7 +2,7 @@ import json
 import os
 import sys
 import winreg
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 APP_NAME = '浮光时钟'
@@ -25,6 +25,8 @@ class Settings:
     hotkey_pin: str = 'Ctrl+Alt+F8'
     hotkey_visibility: str = 'Ctrl+Alt+F9'
     settings_page: str = 'system'
+    theme_id: str = ''
+    custom_themes: list = field(default_factory=list)
 
 
 class Store:
@@ -53,6 +55,10 @@ class Store:
                     setattr(result, field, fallback)
             if result.hotkey_pin == result.hotkey_visibility:
                 result.hotkey_pin, result.hotkey_visibility = DEFAULT_PIN, DEFAULT_VISIBILITY
+            from .themes import clean_custom_themes, find_theme
+            result.custom_themes = clean_custom_themes(result.custom_themes)
+            if result.theme_id and find_theme(result, result.theme_id) is None:
+                result.theme_id = ''
             return result
         except (OSError, ValueError, TypeError, AttributeError):
             return Settings()

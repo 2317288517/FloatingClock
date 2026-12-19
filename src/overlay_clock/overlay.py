@@ -1,8 +1,58 @@
 from datetime import datetime
 
 from PySide6.QtCore import QPoint, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QIcon, QPainter, QPainterPath, QPen, QPixmap
-from PySide6.QtWidgets import QWidget, QHBoxLayout, QPushButton
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen
+from PySide6.QtWidgets import QWidget, QHBoxLayout, QPushButton, QLabel
+
+
+class OverlayButton(QPushButton):
+    """Use the same vector strokes for all overlay actions, independent of fonts."""
+    def __init__(self, action, tooltip, parent=None):
+        super().__init__(parent)
+        self.action = action
+        self.setFixedSize(30, 30)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setToolTip(tooltip)
+        self.setAccessibleName(tooltip)
+        self.setFocusPolicy(Qt.StrongFocus)
+        self.setMouseTracking(True)
+
+    def enterEvent(self, event):
+        self.update()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        self.update()
+        super().leaveEvent(event)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        hover = self.underMouse() or self.hasFocus()
+        if hover or self.isDown():
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor('#33475b') if self.isDown() else QColor('#26374a'))
+            painter.drawRoundedRect(QRectF(1, 1, self.width()-2, self.height()-2), 7, 7)
+        color = '#ffaaa6' if hover and self.action == 'hide' else '#79e5d2' if hover else '#a8b9cf'
+        painter.setPen(QPen(QColor(color), 1.6, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        painter.setBrush(Qt.NoBrush)
+        painter.translate((self.width()-20)/2, (self.height()-20)/2)
+        if self.action == 'settings':
+            for y, x in [(4, 7), (10, 14), (16, 8)]:
+                painter.drawLine(2, y, 18, y)
+                painter.setBrush(QColor('#26374a') if hover else QColor('#121925'))
+                painter.drawEllipse(QRectF(x-2, y-2, 4, 4))
+        elif self.action == 'pin':
+            painter.drawLine(7, 3, 13, 3)
+            painter.drawLine(8, 3, 8, 10)
+            painter.drawLine(12, 3, 12, 10)
+            painter.drawLine(8, 10, 5, 13)
+            painter.drawLine(5, 13, 15, 13)
+            painter.drawLine(15, 13, 12, 10)
+            painter.drawLine(10, 13, 10, 18)
+        else:
+            painter.drawLine(5, 5, 15, 15)
+            painter.drawLine(15, 5, 5, 15)
 
 
 class ClockOverlay(QWidget):
@@ -19,32 +69,21 @@ class ClockOverlay(QWidget):
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.toolbar = QWidget(self)
         row = QHBoxLayout(self.toolbar)
-        row.setContentsMargins(10, 0, 10, 0)
-        for text, tip, signal in [('⚙', '外观与设置', self.settings_requested), ('pin', '固定位置并开启鼠标穿透 · Ctrl+Alt+F8 解锁', self.pin_requested), ('×', '隐藏时钟 · 可从托盘恢复', self.hide_requested)]:
-            button = QPushButton(text)
-            if text == 'pin':
-                self.pin_button = button
-                icon = QPixmap(24, 24)
-                icon.fill(Qt.transparent)
-                pen = QPainter(icon)
-                pen.setRenderHint(QPainter.Antialiasing)
-                pen.setPen(QPen(QColor('#bac9de'), 2, Qt.SolidLine, Qt.RoundCap))
-                pen.drawLine(8, 4, 16, 4)
-                pen.drawLine(9, 4, 9, 11)
-                pen.drawLine(15, 4, 15, 11)
-                pen.drawLine(9, 11, 6, 15)
-                pen.drawLine(6, 15, 18, 15)
-                pen.drawLine(18, 15, 15, 11)
-                pen.drawLine(12, 15, 12, 22)
-                pen.end()
-                button.setText('')
-                button.setIcon(QIcon(icon))
-            button.setAccessibleName(tip)
-            button.setToolTip(tip)
-            button.setFixedSize(34, 30)
-            button.clicked.connect(signal.emit)
+        row.setContentsMargins(10, 4, 8, 4)
+        row.setSpacing(3)
+        title = QLabel('浮光时钟')
+        title.setStyleSheet('color:#8395ae;background:transparent;font-family:"Microsoft YaHei UI";font-size:10px;')
+        row.addWidget(title)
+        row.addStretch()
+        self.settings_button = OverlayButton('settings', '打开设置', self.toolbar)
+        self.settings_button.setObjectName('overlaySettingsButton')
+        self.pin_button = OverlayButton('pin', '固定时钟', self.toolbar)
+        self.hide_button = OverlayButton('hide', '隐藏时钟 · 可从托盘恢复', self.toolbar)
+        self.settings_button.clicked.connect(lambda checked=False: self.settings_requested.emit())
+        self.pin_button.clicked.connect(lambda checked=False: self.pin_requested.emit())
+        self.hide_button.clicked.connect(lambda checked=False: self.hide_requested.emit())
+        for button in [self.settings_button, self.pin_button, self.hide_button]:
             row.addWidget(button)
-        self.toolbar.setStyleSheet('QPushButton {color:#bac9de;background:transparent;border:0;border-radius:7px;font-size:22px;} QPushButton:hover {background:#35445a;color:white;}')
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.update)
         self.timer.start(250)
@@ -76,7 +115,7 @@ class ClockOverlay(QWidget):
         digit = max('0123456789', key=metrics.horizontalAdvance)
         sample = f'{digit}{digit}:{digit}{digit}' + (f':{digit}{digit}' if self.settings.seconds else '')
         self.text_height = metrics.height() + 16
-        self.setFixedSize(max(178, metrics.horizontalAdvance(sample) + 36), self.text_height + (44 if not self.settings.pinned else 0))
+        self.setFixedSize(max(190, metrics.horizontalAdvance(sample) + 36), self.text_height + (44 if not self.settings.pinned else 0))
         self.toolbar.setGeometry(0, 0, self.width(), 40)
         self.toolbar.setVisible(not self.settings.pinned)
         self.move(pos)

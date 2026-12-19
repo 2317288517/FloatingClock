@@ -5,12 +5,15 @@ import sys
 import tempfile
 import traceback
 import threading
+from copy import deepcopy
+from dataclasses import asdict
+from unittest.mock import patch
 from pathlib import Path
 
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtGui import QKeySequence
-from PySide6.QtWidgets import QPushButton, QWidget, QScrollArea
+from PySide6.QtGui import QKeySequence, QColor
+from PySide6.QtWidgets import QPushButton, QWidget, QScrollArea, QInputDialog, QMessageBox, QColorDialog
 
 from .config import Settings, Store
 
@@ -42,6 +45,47 @@ def run(app):
             assert not controller.settings.pinned
             assert controller.overlay.isVisible() and not controller.panel.isVisible()
             checks.append('launch ignores previously saved pin state and keeps settings hidden')
+            entry = controller.overlay.settings_button
+            for state in ['hidden', 'closed', 'minimized', 'offscreen']:
+                controller.panel.hide()
+                if state == 'closed':
+                    controller.panel.close()
+                elif state == 'minimized':
+                    controller.panel.showMinimized()
+                elif state == 'offscreen':
+                    controller.panel.move(-20000, -20000)
+                QTest.mouseClick(entry, Qt.LeftButton)
+                QTest.qWait(40)
+                assert controller.panel.isVisible() and not controller.panel.isMinimized(), state
+                assert controller.panel.windowFlags() & Qt.WindowStaysOnTopHint
+                assert any(screen.availableGeometry().contains(controller.panel.frameGeometry()) for screen in app.screens()), state
+            checks.append('overlay settings button opens hidden / closed settings, restores minimization and recovers off-screen windows')
+            controller.panel.hide()
+            controller.toggle_pin()
+            controller.toggle_pin()
+            controller.panel.theme_select.setCurrentIndex(controller.panel.theme_select.findData('preset:mint'))
+            app.processEvents()
+            # A real Windows mouse message must hit the child button as well as
+            # synthetic Qt events; this catches input / hit-testing regressions.
+            from ctypes import wintypes
+            user32 = ctypes.windll.user32
+            user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+            point = entry.mapTo(controller.overlay, entry.rect().center())
+            rect = wintypes.RECT()
+            user32.GetClientRect(int(controller.overlay.winId()), ctypes.byref(rect))
+            scale = rect.right / controller.overlay.width()
+            x, y = round(point.x() * scale), round(point.y() * scale)
+            position = x | (y << 16)
+            user32.PostMessageW(int(controller.overlay.winId()), 0x201, 1, position)
+            user32.PostMessageW(int(controller.overlay.winId()), 0x202, 0, position)
+            QTest.qWait(100)
+            assert controller.panel.isVisible()
+            getter = user32.GetWindowLongPtrW
+            getter.argtypes = [ctypes.c_void_p, ctypes.c_int]
+            getter.restype = ctypes.c_ssize_t
+            assert getter(int(controller.panel.winId()), -20) & 0x8
+            controller.overlay.grab().save(str(out / 'clock-toolbar.png'))
+            checks.append('native Windows click opens settings after pin toggling and theme changes; settings is topmost')
             controller.toggle_pin()
             controller.show_settings()
             controller.overlay.hide()
@@ -94,6 +138,98 @@ def run(app):
             scroll.verticalScrollBar().setValue(0)
             app.processEvents()
             checks.append('small window scrolls only right-side content without horizontal overflow')
+            from .themes import PRESETS, snapshot
+            preset_backup = deepcopy(PRESETS)
+            untouched = (controller.settings.x, controller.settings.y, controller.settings.hotkey_pin,
+                         controller.settings.hotkey_visibility, controller.settings.settings_page, controller.settings.pinned)
+            for theme in PRESETS:
+                panel.theme_select.setCurrentIndex(panel.theme_select.findData(theme['id']))
+                app.processEvents()
+                assert snapshot(controller.settings) == theme['appearance']
+                assert panel.preview.preview_font().pixelSize() == theme['appearance']['size']
+                assert panel.size_slider.value() == theme['appearance']['size']
+                assert panel.opacity_slider.value() == theme['appearance']['opacity']
+                assert panel.color_button.text() == theme['appearance']['color']
+                assert not panel.rename_theme_button.isEnabled() and not panel.delete_theme_button.isEnabled()
+                assert all(box.isChecked() == theme['appearance'][field] for field, box in panel.option_checks.items())
+            assert untouched == (controller.settings.x, controller.settings.y, controller.settings.hotkey_pin,
+                                 controller.settings.hotkey_visibility, controller.settings.settings_page, controller.settings.pinned)
+            checks.append('all five presets update clock, preview and controls without changing non-appearance settings')
+            panel.theme_select.setCurrentIndex(panel.theme_select.findData('preset:classic'))
+            with patch.object(QColorDialog, 'getColor', return_value=QColor('#123456')):
+                panel.choose_color()
+            panel.size_slider.setValue(77)
+            assert not panel.update_theme_button.isEnabled() and '已修改' in panel.theme_status.text()
+            with patch.object(QInputDialog, 'getText', return_value=('游戏主题', True)):
+                QTest.mouseClick(panel.save_theme_button, Qt.LeftButton)
+            saved_key = controller.settings.theme_id
+            assert saved_key.startswith('custom:') and len(controller.settings.custom_themes) == 1
+            expected = snapshot(controller.settings)
+            controller.save()
+            assert store.load().custom_themes == controller.settings.custom_themes
+            assert store.load().theme_id == saved_key
+            panel.theme_select.setCurrentIndex(panel.theme_select.findData('preset:gold'))
+            panel.theme_select.setCurrentIndex(panel.theme_select.findData(saved_key))
+            assert snapshot(controller.settings) == expected
+            assert panel.size_slider.value() == 77 and panel.color_button.text() == '#123456'
+            checks.append('custom theme save, reload and reapplication restore every appearance field')
+            panel.size_slider.setValue(92)
+            assert panel.update_theme_button.isEnabled()
+            QTest.mouseClick(panel.update_theme_button, Qt.LeftButton)
+            assert controller.settings.custom_themes[0]['appearance']['size'] == 92
+            with patch.object(QInputDialog, 'getText', return_value=('我的游戏时钟', True)):
+                QTest.mouseClick(panel.rename_theme_button, Qt.LeftButton)
+            assert controller.settings.custom_themes[0]['name'] == '我的游戏时钟'
+            assert controller.settings.theme_id == saved_key
+            controller.save()
+            restored_panel = SettingsWindow(store.load(), False)
+            assert restored_panel.theme_select.currentData() == saved_key
+            assert restored_panel.size_slider.value() == 92
+            restored_panel.settings.custom_themes[0]['name'] = '长' * 32
+            restored_panel.refresh_theme_choices()
+            restored_panel.resize(760, 500)
+            restored_panel.show()
+            app.processEvents()
+            assert restored_panel.page_scrolls['appearance'].horizontalScrollBar().maximum() == 0
+            restored_panel.hide()
+            restored_panel.deleteLater()
+            checks.append('custom update and rename persist with stable identity across settings restart')
+            for name in [' ', '经典纯白', '我的游戏时钟', 'x' * 33]:
+                with patch.object(QInputDialog, 'getText', return_value=(name, True)):
+                    panel.save_theme_as()
+                assert len(controller.settings.custom_themes) == 1
+            with patch.object(QInputDialog, 'getText', return_value=('unused', False)):
+                panel.save_theme_as()
+                panel.rename_saved_theme()
+            assert controller.settings.custom_themes[0]['name'] == '我的游戏时钟'
+            checks.append('blank, duplicate and oversized theme names rejected; cancelled dialogs preserve data')
+            panel.size_slider.setValue(99)
+            QTest.mouseClick(panel.apply_theme_button, Qt.LeftButton)
+            assert panel.size_slider.value() == 92
+            expected = snapshot(controller.settings)
+            with patch.object(QMessageBox, 'question', return_value=QMessageBox.No):
+                panel.delete_saved_theme()
+            assert len(controller.settings.custom_themes) == 1
+            with patch.object(QMessageBox, 'question', return_value=QMessageBox.Yes):
+                QTest.mouseClick(panel.delete_theme_button, Qt.LeftButton)
+            assert not controller.settings.custom_themes and not controller.settings.theme_id
+            assert snapshot(controller.settings) == expected
+            assert PRESETS == preset_backup
+            checks.append('reapply discards unsaved edits; delete confirmation preserves current clock appearance')
+            bad_store = Store(Path(directory) / 'invalid-themes.json')
+            malformed = asdict(controller.settings)
+            malformed.update(font='Arial', theme_id='custom:missing', custom_themes=[None, {'id':'bad'},
+                {'id':'a'*32,'name':'broken','appearance':dict(expected, color='#GGGGGG')},
+                {'id':'b'*32,'name':'保留主题','appearance':expected}])
+            bad_store.path.write_text(json.dumps(malformed), encoding='utf-8')
+            cleaned = bad_store.load()
+            assert cleaned.font == 'Arial' and len(cleaned.custom_themes) == 1 and cleaned.theme_id == ''
+            assert cleaned.custom_themes[0]['name'] == '保留主题'
+            checks.append('malformed custom themes are removed without resetting valid settings')
+            panel.theme_select.setCurrentIndex(panel.theme_select.findData('preset:mint'))
+            app.processEvents()
+            panel.page_scrolls['appearance'].verticalScrollBar().setValue(0)
+            panel.grab().save(str(out / 'settings-themes.png'))
             controller.panel.size_slider.setValue(84)
             controller.panel.opacity_slider.setValue(75)
             app.processEvents()

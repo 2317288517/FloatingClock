@@ -4,10 +4,11 @@ Windows 10/11 x64 桌面悬浮时钟。打包后的启动文件：`delivery/Floa
 
 ## 下载运行
 
-前往 [v1.2.0 发布页](https://github.com/2317288517/FloatingClock/releases/tag/v1.2.0) 下载：
+当前源码版本为 **v1.3.1**，对应 EXE 安装包尚未发布到 GitHub Releases。
 
-- [FloatingClock.exe](https://github.com/2317288517/FloatingClock/releases/download/v1.2.0/FloatingClock.exe)：单文件启动，无需安装 Python。
-- [完整压缩包](https://github.com/2317288517/FloatingClock/releases/download/v1.2.0/FloatingClock-v1.2.0-win-x64.zip)：包含 EXE、使用说明及第三方许可证。
+- 本地启动文件：`delivery/FloatingClock.exe`。
+- 本地完整包：`FloatingClock-v1.3.1-win-x64.zip`，包含 EXE、说明和第三方许可证。
+- [历史已发布版本](https://github.com/2317288517/FloatingClock/releases/latest)。
 
 适用于 Windows 10/11 x64。每次打开默认显示非固定时钟；通过齿轮或托盘打开设置。
 
@@ -17,6 +18,10 @@ Windows 10/11 x64 桌面悬浮时钟。打包后的启动文件：`delivery/Floa
 
 每次启动只显示非固定时钟，不自动打开设置。重复启动会显示并解锁已有时钟；齿轮和托盘可主动打开设置。
 
+## 设置入口修复
+
+悬浮窗工具栏采用统一线条图标，左起为设置、固定、隐藏。点击调节滑杆图标打开设置。设置窗口置于上层，支持关闭后重新打开、最小化恢复和屏幕外窗口找回。
+
 ## 设置分类
 
 设置采用固定左侧导航与右侧卡片布局，记住上次查看的分类，支持调整窗口大小。
@@ -24,9 +29,17 @@ Windows 10/11 x64 桌面悬浮时钟。打包后的启动文件：`delivery/Floa
 | 分类 | 功能 |
 | --- | --- |
 | 系统 | 开机启动、固定/解锁、显示/隐藏、找回时钟 |
-| 时钟外观 | 实时预览、字体、大小、颜色、不透明度、粗体、秒数、阴影 |
+| 时钟外观 | 预设/自定义主题、实时预览、字体、大小、颜色、不透明度、粗体、秒数、阴影 |
 | 快捷键 | 组合键录入、应用、恢复默认与冲突提示 |
 | 关于 | 版本、GitHub 仓库、下载更新、第三方说明 |
+
+## 时钟配置与主题
+
+在“时钟外观”顶部选择预设主题：经典纯白、清新薄荷、暖金时刻、霓虹紫、极简细字。主题只包含外观，位置、快捷键和启动设置保持不变。
+
+自定义外观后点击“另存为主题”，命名后自动保存。选择自定义主题可整套恢复；修改后使用“更新主题”覆盖保存，或另存为新的主题。支持重命名、删除确认、重复名称检查和重启恢复。
+
+预设只读。点击“应用”可重新载入所选主题，删除自定义主题会保留当前时钟外观。
 
 ## 自定义快捷键
 
@@ -60,6 +73,7 @@ Start-Process -FilePath .\delivery\FloatingClock.exe -ArgumentList '--self-test 
 - `config.py`：类型校验、原子保存、当前用户 Run 注册表开机启动。
 - `overlay.py`：透明绘制、图钉、拖动、实时刷新。
 - `settings_ui.py`：外观设置，信号驱动实时预览。
+- `themes.py`：预设、自定义主题管理、外观快照与数据校验。
 - `hotkeys.py`：快捷键解析、Windows 注册、冲突回滚和录入期间暂停。
 - `app.py`：应用生命周期、托盘、全局快捷键、单实例与显示器位置恢复。
 

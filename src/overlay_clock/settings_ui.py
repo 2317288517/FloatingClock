@@ -5,10 +5,13 @@ from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QKeySequence, QGuiAppli
     QPainter, QPainterPath, QPen, QPixmap, QIcon, QDesktopServices)
 from PySide6.QtWidgets import (QCheckBox, QColorDialog, QFontComboBox, QFrame,
     QHBoxLayout, QLabel, QPushButton, QSlider, QVBoxLayout, QWidget,
-    QKeySequenceEdit, QScrollArea, QStackedWidget, QButtonGroup)
+    QKeySequenceEdit, QScrollArea, QStackedWidget, QButtonGroup, QComboBox,
+    QInputDialog, QMessageBox)
 from .hotkeys import DEFAULT_PIN, DEFAULT_VISIBILITY
+from .themes import (all_themes, find_theme, snapshot, apply_theme, save_custom,
+                     update_custom, rename_custom, delete_custom)
 
-VERSION = '1.2.0'
+VERSION = '1.3.1'
 REPOSITORY = 'https://github.com/2317288517/FloatingClock'
 PAGES = [
     ('system', '系统', '启动与运行', '设置启动方式，管理悬浮时钟的位置与状态。'),
@@ -29,13 +32,14 @@ QFrame#card {background:#1a2332;border:1px solid #2c394d;border-radius:12px;}
 QFrame#card QLabel,QFrame#card QCheckBox {background:transparent;}
 QPushButton {background:#27354a;border:1px solid #3a4c65;border-radius:7px;padding:8px 14px;}
 QPushButton:hover {background:#344964;}
+QPushButton:disabled {background:#202b3b;color:#65738a;border-color:#2b384b;}
 QPushButton:focus {border:1px solid #65d6c3;}
 QPushButton#primary {background:#65d6c3;color:#10212b;border:0;font-weight:bold;}
 QPushButton#primary:hover {background:#86ead9;}
 QPushButton#navigation {background:transparent;border:0;text-align:left;padding:13px 16px;font-size:14px;color:#a6b5cc;}
 QPushButton#navigation:hover {background:#192638;}
 QPushButton#navigation:checked {background:#203f45;color:#8ce7d8;font-weight:bold;}
-QFontComboBox {background:#27354a;border:1px solid #3a4c65;border-radius:6px;padding:7px;}
+QFontComboBox,QComboBox {background:#27354a;border:1px solid #3a4c65;border-radius:6px;padding:7px;}
 QAbstractItemView {background:#202c3e;color:white;selection-background-color:#3c627b;}
 QScrollArea {border:0;}
 QScrollBar:vertical {background:#111722;width:10px;margin:2px;}
@@ -145,6 +149,7 @@ class SettingsWindow(QWidget):
         super().__init__()
         self.settings = settings
         self.setWindowTitle('浮光时钟 · 设置')
+        self.setWindowFlag(Qt.WindowStaysOnTopHint, True)
         self.setMinimumSize(760, 500)
         available = QGuiApplication.primaryScreen().availableGeometry()
         self.resize(min(900, available.width()-40), min(650, available.height()-60))
@@ -262,6 +267,8 @@ class SettingsWindow(QWidget):
         layout.addWidget(self.help_text)
 
     def build_appearance(self, layout):
+        self.build_theme_picker(layout)
+        self.slider_values = {}
         card = self.card(layout, '实时预览')
         self.preview = ClockPreview(self.settings)
         card.addWidget(self.preview)
@@ -283,6 +290,150 @@ class SettingsWindow(QWidget):
             box.toggled.connect(lambda value, field=field: self.change(field, value))
             self.option_checks[field] = box
             self.row(appearance, name, box)
+        self.refresh_theme_choices()
+
+    def build_theme_picker(self, layout):
+        card = self.card(layout, '时钟配置 · 主题')
+        selection = QWidget()
+        selection.setStyleSheet('background:transparent;')
+        row = QHBoxLayout(selection)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(8)
+        self.theme_select = QComboBox()
+        self.theme_select.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.theme_select.setMinimumContentsLength(10)
+        self.theme_select.setAccessibleName('时钟主题')
+        self.theme_select.currentIndexChanged.connect(self.activate_theme)
+        self.apply_theme_button = QPushButton('应用')
+        self.apply_theme_button.clicked.connect(self.activate_theme)
+        row.addWidget(self.theme_select, 1)
+        row.addWidget(self.apply_theme_button)
+        self.row(card, '选择主题', selection)
+        actions = QHBoxLayout()
+        actions.setSpacing(8)
+        self.save_theme_button = QPushButton('另存为主题')
+        self.save_theme_button.setObjectName('primary')
+        self.update_theme_button = QPushButton('更新主题')
+        self.rename_theme_button = QPushButton('重命名')
+        self.delete_theme_button = QPushButton('删除')
+        self.save_theme_button.clicked.connect(self.save_theme_as)
+        self.update_theme_button.clicked.connect(self.update_saved_theme)
+        self.rename_theme_button.clicked.connect(self.rename_saved_theme)
+        self.delete_theme_button.clicked.connect(self.delete_saved_theme)
+        for button in [self.save_theme_button, self.update_theme_button, self.rename_theme_button, self.delete_theme_button]:
+            actions.addWidget(button)
+        card.addLayout(actions)
+        self.theme_status = text_label('', 'muted')
+        card.addWidget(self.theme_status)
+
+    def refresh_theme_choices(self):
+        previous = self.theme_select.blockSignals(True)
+        try:
+            self.theme_select.clear()
+            self.theme_select.addItem('当前外观（未关联主题）', '')
+            for theme in all_themes(self.settings):
+                prefix = '预设 · ' if theme['id'].startswith('preset:') else '自定义 · '
+                self.theme_select.addItem(prefix + theme['name'], theme['id'])
+            index = self.theme_select.findData(self.settings.theme_id)
+            self.theme_select.setCurrentIndex(max(0, index))
+        finally:
+            self.theme_select.blockSignals(previous)
+        self.update_theme_state()
+
+    def update_theme_state(self):
+        theme = find_theme(self.settings, self.settings.theme_id)
+        custom = theme is not None and theme['id'].startswith('custom:')
+        dirty = theme is not None and theme['appearance'] != snapshot(self.settings)
+        self.update_theme_button.setEnabled(custom and dirty)
+        self.rename_theme_button.setEnabled(custom)
+        self.delete_theme_button.setEnabled(custom)
+        self.apply_theme_button.setEnabled(theme is not None)
+        self.theme_status.setStyleSheet('color:#96a6bd;')
+        if theme is None:
+            self.theme_status.setText('当前外观可另存为自定义主题；选择预设主题立即应用。')
+        elif dirty:
+            self.theme_status.setText('当前外观已修改。' + ('可更新此主题或另存为新主题。' if custom else '预设主题只读，可另存为自定义主题。'))
+        else:
+            self.theme_status.setText('已应用“' + theme['name'] + '”。主题包含字体、大小、颜色、不透明度、粗体、秒数和阴影。')
+
+    def sync_appearance_controls(self):
+        controls = [self.font_select, self.size_slider, self.opacity_slider, *self.option_checks.values()]
+        states = [control.blockSignals(True) for control in controls]
+        try:
+            self.font_select.setCurrentFont(QFont(self.settings.font))
+            self.size_slider.setValue(self.settings.size)
+            self.opacity_slider.setValue(self.settings.opacity)
+            self.color_button.setText(self.settings.color)
+            for field, box in self.option_checks.items():
+                box.setChecked(getattr(self.settings, field))
+            for field, (amount, suffix) in self.slider_values.items():
+                amount.setText(str(getattr(self.settings, field)) + suffix)
+        finally:
+            for control, state in zip(controls, states):
+                control.blockSignals(state)
+        self.preview.update()
+
+    def activate_theme(self, *args):
+        key = self.theme_select.currentData()
+        try:
+            if key:
+                apply_theme(self.settings, key)
+                self.sync_appearance_controls()
+            else:
+                self.settings.theme_id = ''
+            self.update_theme_state()
+            self.changed.emit()
+        except ValueError as error:
+            self.theme_error(error)
+
+    def theme_error(self, error):
+        self.theme_status.setText(str(error))
+        self.theme_status.setStyleSheet('color:#ffaf96;')
+
+    def save_theme_as(self):
+        existing = {item['name'] for item in all_themes(self.settings)}
+        number = 1
+        while '我的主题 ' + str(number) in existing:
+            number += 1
+        name, accepted = QInputDialog.getText(self, '另存为主题', '主题名称（1–32 个字符）', text='我的主题 ' + str(number))
+        if accepted:
+            try:
+                save_custom(self.settings, name)
+                self.refresh_theme_choices()
+                self.changed.emit()
+            except ValueError as error:
+                self.theme_error(error)
+
+    def update_saved_theme(self):
+        try:
+            update_custom(self.settings, self.settings.theme_id)
+            self.update_theme_state()
+            self.changed.emit()
+        except ValueError as error:
+            self.theme_error(error)
+
+    def rename_saved_theme(self):
+        theme = find_theme(self.settings, self.settings.theme_id)
+        if theme is None or not theme['id'].startswith('custom:'):
+            return
+        name, accepted = QInputDialog.getText(self, '重命名主题', '新的主题名称（1–32 个字符）', text=theme['name'])
+        if accepted:
+            try:
+                rename_custom(self.settings, theme['id'], name)
+                self.refresh_theme_choices()
+                self.changed.emit()
+            except ValueError as error:
+                self.theme_error(error)
+
+    def delete_saved_theme(self):
+        theme = find_theme(self.settings, self.settings.theme_id)
+        if theme is None or not theme['id'].startswith('custom:'):
+            return
+        answer = QMessageBox.question(self, '删除自定义主题', '删除“' + theme['name'] + '”？当前时钟外观会保留。', QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        if answer == QMessageBox.Yes:
+            delete_custom(self.settings, theme['id'])
+            self.refresh_theme_choices()
+            self.changed.emit()
 
     def build_shortcuts(self, layout):
         card = self.card(layout, '全局快捷键')
@@ -361,6 +512,7 @@ class SettingsWindow(QWidget):
         amount = QLabel(f'{value}{suffix}')
         amount.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         amount.setFixedWidth(54)
+        self.slider_values[field] = (amount, suffix)
         row.addWidget(control, 1)
         row.addWidget(amount)
         def changed(value):
@@ -373,6 +525,7 @@ class SettingsWindow(QWidget):
     def change(self, name, value):
         setattr(self.settings, name, value)
         self.preview.update()
+        self.update_theme_state()
         self.changed.emit()
 
     def choose_color(self):
