@@ -11,9 +11,9 @@ from unittest.mock import patch
 from pathlib import Path
 
 from PySide6.QtCore import QPoint, Qt
-from PySide6.QtTest import QTest
-from PySide6.QtGui import QKeySequence, QColor
-from PySide6.QtWidgets import QPushButton, QWidget, QScrollArea, QInputDialog, QMessageBox, QColorDialog
+from PySide6.QtTest import QTest, QSignalSpy
+from PySide6.QtGui import QKeySequence, QColor, QPalette
+from PySide6.QtWidgets import QPushButton, QWidget, QScrollArea, QInputDialog, QMessageBox, QColorDialog, QAbstractItemView
 
 from .config import Settings, Store
 
@@ -138,6 +138,31 @@ def run(app):
             scroll.verticalScrollBar().setValue(0)
             app.processEvents()
             checks.append('small window scrolls only right-side content without horizontal overflow')
+            def luminance(color):
+                channels = [color.redF(), color.greenF(), color.blueF()]
+                channels = [value/12.92 if value <= .04045 else ((value+.055)/1.055)**2.4 for value in channels]
+                return sum(a*b for a,b in zip(channels, [.2126,.7152,.0722]))
+            for name, combo in [('theme', panel.theme_select), ('font', panel.font_select)]:
+                panel.page_scrolls['appearance'].ensureWidgetVisible(combo)
+                combo.showPopup()
+                QTest.qWait(50)
+                view = combo.view()
+                first = view.model().index(0, 0)
+                view.scrollTo(first, QAbstractItemView.ScrollHint.PositionAtTop)
+                QTest.qWait(30)
+                image = view.viewport().grab().toImage()
+                row_rect = view.visualRect(first)
+                background = image.pixelColor(max(1, image.width()-12), max(1, round(row_rect.center().y()*image.devicePixelRatio())))
+                foreground = view.palette().color(QPalette.Text)
+                contrast = (max(luminance(background),luminance(foreground))+.05)/(min(luminance(background),luminance(foreground))+.05)
+                assert luminance(background) < .3 and contrast >= 4.5, (name, background.name(), contrast)
+                highlight = view.palette().color(QPalette.Highlight)
+                selected_text = view.palette().color(QPalette.HighlightedText)
+                assert (luminance(selected_text)+.05)/(luminance(highlight)+.05) >= 4.5
+                view.window().grab().save(str(out / ('popup-' + name + '.png')))
+                combo.hidePopup()
+            panel.page_scrolls['appearance'].verticalScrollBar().setValue(0)
+            checks.append('theme and font popups render dark backgrounds with readable normal and selected text')
             from .themes import PRESETS, snapshot
             preset_backup = deepcopy(PRESETS)
             untouched = (controller.settings.x, controller.settings.y, controller.settings.hotkey_pin,
@@ -274,13 +299,24 @@ def run(app):
             assert controller.overlay.toolbar.isVisible()
             assert not getter(int(controller.overlay.winId()), -20) & 0x20
             checks.append('unlock restores mouse interaction')
+            app.setActiveWindow(controller.overlay)
+            controller.overlay.settings_button.clearFocus()
+            controller.overlay.settings_button.setFocus(Qt.TabFocusReason)
+            app.processEvents()
+            assert controller.overlay.settings_button.hover_active()
+            opened_from_drag = QSignalSpy(controller.overlay.settings_requested)
             start = controller.overlay.pos()
             QTest.mousePress(controller.overlay, Qt.LeftButton, pos=QPoint(30, 60))
+            assert all(button.hover_suppressed and not button.hover_active() for button in [controller.overlay.settings_button, controller.overlay.pin_button, controller.overlay.hide_button])
             QTest.mouseMove(controller.overlay, QPoint(70, 90))
             QTest.mouseRelease(controller.overlay, Qt.LeftButton, pos=QPoint(70, 90))
             assert controller.overlay.pos() != start
             assert controller.settings.x == controller.overlay.x()
-            checks.append('drag moves the clock and saves its location')
+            assert all(not button.hover_suppressed for button in [controller.overlay.settings_button, controller.overlay.pin_button, controller.overlay.hide_button])
+            assert not controller.overlay.settings_button.keyboard_focus
+            assert opened_from_drag.count() == 0
+            controller.overlay.grab().save(str(out / 'clock-after-drag.png'))
+            checks.append('drag moves and saves position without highlighting buttons or opening settings; hover resumes after release')
             controller.toggle_visible()
             assert not controller.overlay.isVisible()
             controller.toggle_visible()

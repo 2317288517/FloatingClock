@@ -74,7 +74,15 @@ for state in ['hidden', 'minimized', 'offscreen']:
     target = wintypes.POINT(round(point.x() * scale), round(point.y() * scale))
     user32.ClientToScreen(clock, ctypes.byref(target))
     try:
-        user32.SetCursorPos(target.x, target.y)
+        positioned = bool(user32.SetCursorPos(target.x, target.y))
+        actual_cursor = wintypes.POINT()
+        user32.GetCursorPos(ctypes.byref(actual_cursor))
+        user32.WindowFromPoint.argtypes = [wintypes.POINT]
+        user32.WindowFromPoint.restype = wintypes.HWND
+        hit = user32.WindowFromPoint(actual_cursor)
+        assert positioned and (actual_cursor.x, actual_cursor.y) == (target.x, target.y), 'Pointer could not reach clock'
+        assert hit == clock, 'Pointer did not hit the clock window'
+        user32.SetForegroundWindow(clock)
         QTest.qWait(40)
         user32.mouse_event(0x0002, 0, 0, 0, 0)
         QTest.qWait(40)

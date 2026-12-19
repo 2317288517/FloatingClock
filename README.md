@@ -4,11 +4,11 @@ Windows 10/11 x64 桌面悬浮时钟。打包后的启动文件：`delivery/Floa
 
 ## 下载运行
 
-前往 [v1.3.1 发布页](https://github.com/2317288517/FloatingClock/releases/tag/v1.3.1) 下载：
+前往 [v1.3.2 发布页](https://github.com/2317288517/FloatingClock/releases/tag/v1.3.2) 下载：
 
-- [FloatingClock.exe](https://github.com/2317288517/FloatingClock/releases/download/v1.3.1/FloatingClock.exe)：单文件启动，无需安装 Python。
-- [完整压缩包](https://github.com/2317288517/FloatingClock/releases/download/v1.3.1/FloatingClock-v1.3.1-win-x64.zip)：包含 EXE、说明和第三方许可证。
-- [SHA256 校验文件](https://github.com/2317288517/FloatingClock/releases/download/v1.3.1/SHA256SUMS.txt)。
+- [FloatingClock.exe](https://github.com/2317288517/FloatingClock/releases/download/v1.3.2/FloatingClock.exe)：单文件启动，无需安装 Python。
+- [完整压缩包](https://github.com/2317288517/FloatingClock/releases/download/v1.3.2/FloatingClock-v1.3.2-win-x64.zip)：包含 EXE、说明和第三方许可证。
+- [SHA256 校验文件](https://github.com/2317288517/FloatingClock/releases/download/v1.3.2/SHA256SUMS.txt)。
 
 适用于 Windows 10/11 x64。每次打开默认显示非固定时钟；通过齿轮或托盘打开设置。
 
@@ -17,6 +17,11 @@ Windows 10/11 x64 桌面悬浮时钟。打包后的启动文件：`delivery/Floa
 图钉固定位置、透明背景、鼠标穿透；字体/大小/颜色/不透明度、粗体/秒数/阴影；托盘、全局快捷键、自动保存、单实例、当前用户登录启动。
 
 每次启动只显示非固定时钟，不自动打开设置。重复启动会显示并解锁已有时钟；齿轮和托盘可主动打开设置。
+
+## 本地修复
+
+- 主题及字体下拉列表固定使用深色背景、浅色文字和清晰选中高亮，避免 Windows 浅色弹层导致白底白字。
+- 拖动时钟时不显示工具栏悬停高亮，鼠标拖动产生的自动焦点也不再让设置按钮持续发亮；正常悬停、点击和键盘导航反馈保留。
 
 ## 设置入口修复
 

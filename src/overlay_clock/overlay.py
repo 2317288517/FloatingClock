@@ -1,8 +1,8 @@
 from datetime import datetime
 
 from PySide6.QtCore import QPoint, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import QWidget, QHBoxLayout, QPushButton, QLabel
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen, QCursor
+from PySide6.QtWidgets import QWidget, QHBoxLayout, QPushButton, QLabel, QApplication
 
 
 class OverlayButton(QPushButton):
@@ -10,6 +10,8 @@ class OverlayButton(QPushButton):
     def __init__(self, action, tooltip, parent=None):
         super().__init__(parent)
         self.action = action
+        self.hover_suppressed = False
+        self.keyboard_focus = False
         self.setFixedSize(30, 30)
         self.setCursor(Qt.PointingHandCursor)
         self.setToolTip(tooltip)
@@ -25,13 +27,30 @@ class OverlayButton(QPushButton):
         self.update()
         super().leaveEvent(event)
 
+    def focusInEvent(self, event):
+        self.keyboard_focus = event.reason() in (Qt.TabFocusReason, Qt.BacktabFocusReason, Qt.ShortcutFocusReason)
+        super().focusInEvent(event)
+        self.update()
+
+    def focusOutEvent(self, event):
+        self.keyboard_focus = False
+        super().focusOutEvent(event)
+        self.update()
+
+    def hover_active(self):
+        if self.hover_suppressed:
+            return False
+        mouse_hover = self.underMouse() and self.rect().contains(self.mapFromGlobal(QCursor.pos()))
+        return self.keyboard_focus or (mouse_hover and not QApplication.mouseButtons() & Qt.LeftButton)
+
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
-        hover = self.underMouse() or self.hasFocus()
-        if hover or self.isDown():
+        hover = self.hover_active()
+        pressed = self.isDown() and not self.hover_suppressed
+        if hover or pressed:
             painter.setPen(Qt.NoPen)
-            painter.setBrush(QColor('#33475b') if self.isDown() else QColor('#26374a'))
+            painter.setBrush(QColor('#33475b') if pressed else QColor('#26374a'))
             painter.drawRoundedRect(QRectF(1, 1, self.width()-2, self.height()-2), 7, 7)
         color = '#ffaaa6' if hover and self.action == 'hide' else '#79e5d2' if hover else '#a8b9cf'
         painter.setPen(QPen(QColor(color), 1.6, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
@@ -145,9 +164,17 @@ class ClockOverlay(QWidget):
         painter.setBrush(QColor(self.settings.color))
         painter.drawPath(path)
 
+    def set_dragging(self, dragging):
+        for button in [self.settings_button, self.pin_button, self.hide_button]:
+            button.hover_suppressed = dragging
+            if dragging:
+                button.clearFocus()
+            button.update()
+
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton and not self.settings.pinned:
             self.drag_offset = event.globalPosition().toPoint() - self.pos()
+            self.set_dragging(True)
 
     def mouseMoveEvent(self, event):
         if self.drag_offset is not None:
@@ -156,7 +183,13 @@ class ClockOverlay(QWidget):
     def mouseReleaseEvent(self, event):
         if self.drag_offset is not None:
             self.drag_offset = None
+            self.set_dragging(False)
             self.position_changed.emit(self.x(), self.y())
+
+    def hideEvent(self, event):
+        self.drag_offset = None
+        self.set_dragging(False)
+        super().hideEvent(event)
 
     def mouseDoubleClickEvent(self, event):
         self.settings_requested.emit()

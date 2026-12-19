@@ -2,7 +2,7 @@ from datetime import datetime
 
 from PySide6.QtCore import Qt, Signal, QTimer, QSize, QRectF, QUrl
 from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QKeySequence, QGuiApplication,
-    QPainter, QPainterPath, QPen, QPixmap, QIcon, QDesktopServices)
+    QPainter, QPainterPath, QPen, QPixmap, QIcon, QDesktopServices, QPalette)
 from PySide6.QtWidgets import (QCheckBox, QColorDialog, QFontComboBox, QFrame,
     QHBoxLayout, QLabel, QPushButton, QSlider, QVBoxLayout, QWidget,
     QKeySequenceEdit, QScrollArea, QStackedWidget, QButtonGroup, QComboBox,
@@ -11,7 +11,7 @@ from .hotkeys import DEFAULT_PIN, DEFAULT_VISIBILITY
 from .themes import (all_themes, find_theme, snapshot, apply_theme, save_custom,
                      update_custom, rename_custom, delete_custom)
 
-VERSION = '1.3.1'
+VERSION = '1.3.2'
 REPOSITORY = 'https://github.com/2317288517/FloatingClock'
 PAGES = [
     ('system', '系统', '启动与运行', '设置启动方式，管理悬浮时钟的位置与状态。'),
@@ -55,6 +55,35 @@ QCheckBox {spacing:9px;}
 QCheckBox::indicator {width:16px;height:16px;border:1px solid #64758c;border-radius:4px;background:#222f42;}
 QCheckBox::indicator:checked {background:#65d6c3;border:2px solid #9df1e4;}
 '''
+
+
+def configure_combo_popup(combo):
+    # Popup windows can pick up the Windows light palette or a parent's
+    # transparent background rule. Give the actual item view its own style.
+    view = combo.view()
+    palette = view.palette()
+    colors = {
+        QPalette.Base: '#202c3e', QPalette.AlternateBase: '#202c3e',
+        QPalette.Window: '#202c3e', QPalette.Button: '#202c3e',
+        QPalette.Text: '#e8edf7', QPalette.WindowText: '#e8edf7',
+        QPalette.ButtonText: '#e8edf7', QPalette.Highlight: '#355e72',
+        QPalette.HighlightedText: '#ffffff',
+    }
+    for group in [QPalette.Active, QPalette.Inactive, QPalette.Disabled]:
+        for role, value in colors.items():
+            palette.setColor(group, role, QColor(value))
+    view.setPalette(palette)
+    view.viewport().setPalette(palette)
+    view.viewport().setAutoFillBackground(True)
+    view.setStyleSheet("""
+        QAbstractItemView {background-color:#202c3e;color:#e8edf7;
+            selection-background-color:#355e72;selection-color:#ffffff;
+            border:1px solid #40536b;outline:0;}
+        QAbstractItemView::item {background-color:#202c3e;color:#e8edf7;
+            min-height:24px;padding:3px 8px;}
+        QAbstractItemView::item:selected,QAbstractItemView::item:hover {
+            background-color:#355e72;color:#ffffff;}
+    """)
 
 
 def text_label(text, style=None):
@@ -275,6 +304,7 @@ class SettingsWindow(QWidget):
         card.addWidget(text_label('调整后自动保存，并同步到悬浮时钟。较大的文字会在预览区域内缩放展示。', 'muted'))
         appearance = self.card(layout, '数字样式')
         self.font_select = QFontComboBox()
+        configure_combo_popup(self.font_select)
         self.font_select.setCurrentFont(QFont(self.settings.font))
         self.font_select.currentFontChanged.connect(lambda font: self.change('font', font.family()))
         self.row(appearance, '字体', self.font_select)
@@ -295,11 +325,13 @@ class SettingsWindow(QWidget):
     def build_theme_picker(self, layout):
         card = self.card(layout, '时钟配置 · 主题')
         selection = QWidget()
-        selection.setStyleSheet('background:transparent;')
+        selection.setObjectName('themePickerRow')
+        selection.setStyleSheet('QWidget#themePickerRow {background:transparent;}')
         row = QHBoxLayout(selection)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(8)
         self.theme_select = QComboBox()
+        configure_combo_popup(self.theme_select)
         self.theme_select.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.theme_select.setMinimumContentsLength(10)
         self.theme_select.setAccessibleName('时钟主题')
